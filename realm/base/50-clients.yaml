@@ -1,0 +1,35 @@
+realm: clingrove
+
+# Clients of the clingrove realm. Remote state stays on, so the built-in clients
+# (account, admin-cli, broker, realm-management, security-admin-console, ...) are kept.
+clients:
+  # Browser SPA (K6, HLD §8.2): public client, Authorization Code + PKCE S256, no BFF.
+  # Exact return addresses only, from CLINGROVE_WEB_BASE_URL (set by clingrove-infra).
+  # fullScopeAllowed false and no "roles" scope: the only roles in its tokens are the
+  # 7 business roles from the clingrove-api scope, which also adds aud clingrove-api.
+  - clientId: clingrove-web
+    name: Clingrove
+    protocol: openid-connect
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    frontchannelLogout: true
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      post.logout.redirect.uris: "$(env:CLINGROVE_WEB_BASE_URL)/*"
+    redirectUris:
+      - "$(env:CLINGROVE_WEB_BASE_URL)/*"
+    webOrigins:
+      - "$(env:CLINGROVE_WEB_BASE_URL)"
+    defaultClientScopes:
+      - clingrove-api
+      - basic
+      - acr
+      - profile
+      - email
+      - web-origins
+    optionalClientScopes: []
