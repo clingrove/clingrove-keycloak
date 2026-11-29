@@ -11,9 +11,11 @@ sibling repo `clingrove-infra`. This repo holds no runtime code.
 realm/
   base/          realm config shared by every environment
     00-realm.yaml  realm name and core settings (more files added per E3 task)
-  dev/           dev-only content (seed users, test clients); never applied outside dev
+  dev/           dev-only content; never applied outside dev
+    10-dev.yaml    dev clients clingrove-dev-cli / clingrove-dev-noaud and 14 seed users
 docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
 scripts/         check-*.sh: assert the live realm (settings, user profile, roles, MFA flow; make test)
+                 check-no-dev-in-base.sh: realm/base/ has no dev content (make lint, CI)
 .github/workflows/ci.yml   yamllint + gitleaks on every PR and push to main
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
 Makefile         help, lint, test
@@ -30,7 +32,9 @@ Files in a folder are applied in name order, so they are prefixed `00-`, `10-`, 
 - **No real users.** Real people are created in Keycloak at runtime, never in this repo.
 - **Dev-only content lives only under `realm/dev/`.** Seed users, test clients and anything
   else that must not reach a shared environment goes there, and only there. `realm/base/`
-  must be safe to apply anywhere.
+  must be safe to apply anywhere. `scripts/check-no-dev-in-base.sh` (run by `make lint` and
+  CI) fails if `realm/base/` contains `clingrove-dev-`, `directAccessGrantsEnabled: true`,
+  `@dev.local` or a top-level `users:` key.
 - One realm, `clingrove`, for all organisations (K1). Do not add other realms.
 - **Clients: `fullScopeAllowed: false` and no default `roles` client scope.** Every Clingrove
   client must set `fullScopeAllowed: false` and must not have the built-in `roles` client
@@ -72,10 +76,56 @@ See the `clingrove-infra` README for the exact make target and env variables.
 
 ```sh
 make lint    # yamllint on realm/ (needs yamllint 1.38: pipx install yamllint==1.38.0)
+             # + check-no-dev-in-base.sh
 make test    # check the live realm via the admin API (stack must be up)
 ```
 
-CI runs `make lint` and gitleaks (full history) on every pull request and push to `main`.
+CI runs `make lint` (yamllint and the dev-content guard) and gitleaks (full history) on every pull request and push to `main`.
+
+## Dev users and clients (dev only)
+
+`realm/dev/10-dev.yaml` is imported only when `CLINGROVE_ENV=dev` (G4, G5). It holds fake
+test data only; none of these UUIDs belong to a real tenant.
+
+Clients (public, password grant only, `fullScopeAllowed: false`):
+
+| Client                | Default scopes                           | Use                                 |
+|-----------------------|------------------------------------------|-------------------------------------|
+| `clingrove-dev-cli`   | `clingrove-api`, basic, profile, email   | get a token for local testing       |
+| `clingrove-dev-noaud` | basic, profile, email                    | wrong-audience test only (no `aud clingrove-api`) |
+
+Organisations and centers:
+
+| Name     | UUID                                   |
+|----------|----------------------------------------|
+| Org A    | `3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71` |
+| Center A1 | `c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54` |
+| Center A2 | `6e8d0f13-2a7c-4b95-b3e6-9c1f5a8d2e07` |
+| Org B    | `9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18` |
+| Center B1 | `d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96` |
+| Center B2 | `81f4b6e5-3c9d-4a27-8d0b-5f2e9a6c4b38` |
+
+Users (`<org>` is `a` or `b`; same password for all, from `KC_DEV_USER_PASSWORD`, i.e.
+`clingrove-infra/secrets/kc_dev_user_password`):
+
+| Username                     | Realm role      | org_id    | center_ids        |
+|------------------------------|-----------------|-----------|-------------------|
+| `orgadmin.<org>@dev.local`     | `ORG_ADMIN`     | Org A / B | none              |
+| `centeradmin.<org>@dev.local`  | `CENTER_ADMIN`  | Org A / B | A1 / B1           |
+| `doctor.<org>@dev.local`       | `DOCTOR`        | Org A / B | A1 / B1           |
+| `nurse.<org>@dev.local`        | `NURSE`         | Org A / B | A1, A2 / B1, B2   |
+| `receptionist.<org>@dev.local` | `RECEPTIONIST`  | Org A / B | A1 / B1           |
+| `billing.<org>@dev.local`      | `BILLING_CLERK` | Org A / B | A1 / B1           |
+| `lab.<org>@dev.local`          | `LAB`           | Org A / B | A1 / B1           |
+
+Get a token (from this repo, with `clingrove-infra` next to it and the stack up):
+
+```sh
+curl -s -X POST http://127.0.0.1:8180/realms/clingrove/protocol/openid-connect/token   -d client_id=clingrove-dev-cli -d grant_type=password   -d username=doctor.a@dev.local -d password="$(cat ../clingrove-infra/secrets/kc_dev_user_password)"
+```
+
+The password grant uses Keycloak's default direct grant flow, so no TOTP is asked for unless
+the user has set one up.
 
 ## MFA at login (K5)
 

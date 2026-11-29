@@ -1,0 +1,250 @@
+realm: clingrove
+
+# DEV ONLY (G4, G5). Never copy anything from this file into realm/base/:
+# scripts/check-no-dev-in-base.sh fails CI if a dev client, password grant, @dev.local
+# user or users: key shows up there.
+
+# Fixed test UUIDs (not real tenants; see README "Dev users"):
+#   org A   3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71   centers A1 c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54
+#                                                          A2 6e8d0f13-2a7c-4b95-b3e6-9c1f5a8d2e07
+#   org B   9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18   centers B1 d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96
+#                                                          B2 81f4b6e5-3c9d-4a27-8d0b-5f2e9a6c4b38
+
+clients:
+  # Password login for local testing (curl, Postman, integration tests). Public client,
+  # direct access grants only; tokens carry aud clingrove-api and the roles claim.
+  - clientId: clingrove-dev-cli
+    name: Clingrove dev CLI (dev only)
+    protocol: openid-connect
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: true
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    defaultClientScopes:
+      - clingrove-api
+      - basic
+      - profile
+      - email
+    optionalClientScopes: []
+  # Same as clingrove-dev-cli but without clingrove-api: its tokens have no
+  # aud clingrove-api. Only for the wrong-audience test.
+  - clientId: clingrove-dev-noaud
+    name: Clingrove dev CLI without audience (dev only)
+    protocol: openid-connect
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: true
+    serviceAccountsEnabled: false
+    fullScopeAllowed: false
+    defaultClientScopes:
+      - basic
+      - profile
+      - email
+    optionalClientScopes: []
+
+# Seed users: one per business role in org A and org B (14). Password from
+# KC_DEV_USER_PASSWORD (secret kc_dev_user_password in clingrove-infra).
+# firstName/lastName are set because the user profile requires them; without them the
+# user gets a "verify profile" action and password login fails.
+users:
+  # Org A
+  - username: orgadmin.a@dev.local
+    email: orgadmin.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Orgadmin
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [ORG_ADMIN]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+  - username: centeradmin.a@dev.local
+    email: centeradmin.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Centeradmin
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [CENTER_ADMIN]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+      center_ids: ["c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54"]
+  - username: doctor.a@dev.local
+    email: doctor.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Doctor
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [DOCTOR]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+      center_ids: ["c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54"]
+  - username: nurse.a@dev.local
+    email: nurse.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Nurse
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [NURSE]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+      center_ids: ["c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54", "6e8d0f13-2a7c-4b95-b3e6-9c1f5a8d2e07"]
+  - username: receptionist.a@dev.local
+    email: receptionist.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Receptionist
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [RECEPTIONIST]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+      center_ids: ["c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54"]
+  - username: billing.a@dev.local
+    email: billing.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Billing
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [BILLING_CLERK]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+      center_ids: ["c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54"]
+  - username: lab.a@dev.local
+    email: lab.a@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Lab
+    lastName: Org A
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [LAB]
+    attributes:
+      org_id: ["3f6c2a1e-8b4d-4e7a-9c15-2d8e6f0a4b71"]
+      center_ids: ["c41b7e92-5d3a-4f6c-8e21-0a9d3b6f7c54"]
+  # Org B
+  - username: orgadmin.b@dev.local
+    email: orgadmin.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Orgadmin
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [ORG_ADMIN]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+  - username: centeradmin.b@dev.local
+    email: centeradmin.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Centeradmin
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [CENTER_ADMIN]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+      center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96"]
+  - username: doctor.b@dev.local
+    email: doctor.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Doctor
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [DOCTOR]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+      center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96"]
+  - username: nurse.b@dev.local
+    email: nurse.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Nurse
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [NURSE]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+      center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96", "81f4b6e5-3c9d-4a27-8d0b-5f2e9a6c4b38"]
+  - username: receptionist.b@dev.local
+    email: receptionist.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Receptionist
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [RECEPTIONIST]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+      center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96"]
+  - username: billing.b@dev.local
+    email: billing.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Billing
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [BILLING_CLERK]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+      center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96"]
+  - username: lab.b@dev.local
+    email: lab.b@dev.local
+    emailVerified: true
+    enabled: true
+    firstName: Lab
+    lastName: Org B
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [LAB]
+    attributes:
+      org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
+      center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96"]
