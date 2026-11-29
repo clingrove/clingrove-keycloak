@@ -1,0 +1,71 @@
+realm: clingrove
+
+# config-cli only imports userProfile when this file also sets the realm attribute
+# userProfileEnabled (spike CLG-87 Q5).
+attributes:
+  userProfileEnabled: "true"
+
+# Declarative user profile (K2). The list replaces the whole profile, so the built-in
+# username, email, firstName and lastName attributes are kept here as in the Keycloak default.
+# unmanagedAttributePolicy is left out on purpose: unmanaged attributes stay disabled (K2).
+userProfile:
+  attributes:
+    - name: username
+      displayName: "${username}"
+      validations:
+        length: {min: 3, max: 255}
+        username-prohibited-characters: {}
+        up-username-not-idn-homograph: {}
+      permissions: {view: [admin, user], edit: [admin, user]}
+      multivalued: false
+    - name: email
+      displayName: "${email}"
+      validations:
+        email: {}
+        length: {max: 255}
+      required: {roles: [user]}
+      permissions: {view: [admin, user], edit: [admin, user]}
+      multivalued: false
+    - name: firstName
+      displayName: "${firstName}"
+      validations:
+        length: {max: 255}
+        person-name-prohibited-characters: {}
+      required: {roles: [user]}
+      permissions: {view: [admin, user], edit: [admin, user]}
+      multivalued: false
+    - name: lastName
+      displayName: "${lastName}"
+      validations:
+        length: {max: 255}
+        person-name-prohibited-characters: {}
+      required: {roles: [user]}
+      permissions: {view: [admin, user], edit: [admin, user]}
+      multivalued: false
+
+    # Tenant (D-03): the only source of the org_id claim. Admin-only; users can never see
+    # or edit it.
+    - name: org_id
+      displayName: "Organisation"
+      validations:
+        pattern:
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          error-message: "org_id must be a UUID"
+      permissions: {view: [admin], edit: [admin]}
+      multivalued: false
+
+    # Centers the user works in (K3); each value is a UUID. Org Admins have none.
+    # Admin-only; users can never see or edit it.
+    - name: center_ids
+      displayName: "Centers"
+      validations:
+        pattern:
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          error-message: "each center_ids value must be a UUID"
+      permissions: {view: [admin], edit: [admin]}
+      multivalued: true
+
+  groups:
+    - name: user-metadata
+      displayHeader: "User metadata"
+      displayDescription: "Attributes, which refer to user metadata"
