@@ -10,5 +10,6 @@ help: ## List targets (default)
 lint: ## Lint realm YAML (realm/)
 	yamllint -s $(LINT_PATHS)
 
-test: ## Check the live realm settings (scripts/check-realm-settings.sh; stack must be up)
+test: ## Check the live realm (check-realm-settings.sh, check-user-profile.sh; stack must be up)
 	@bash scripts/check-realm-settings.sh
+	@bash scripts/check-user-profile.sh

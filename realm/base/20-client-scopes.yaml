@@ -1,0 +1,64 @@
+realm: clingrove
+
+# clientScopes is a fully managed list: it lives only in this file (spike CLG-87 Q3).
+# Remote state stays on, so the built-in scopes (profile, email, roles, ...) are kept.
+clientScopes:
+  # Claims for the Clingrove API (LLD-PLT-03 §3.1, §3.2). Clingrove clients add this scope
+  # as a default scope, so every token they get carries aud clingrove-api (K6).
+  - name: clingrove-api
+    description: "Audience clingrove-api and the org_id, center_ids, locale claims"
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"
+    protocolMappers:
+      - name: audience clingrove-api
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        consentRequired: false
+        config:
+          included.custom.audience: clingrove-api
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+      # Tenant (D-03): admin-only user attribute.
+      - name: org_id
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        consentRequired: false
+        config:
+          user.attribute: org_id
+          claim.name: org_id
+          jsonType.label: String
+          multivalued: "false"
+          access.token.claim: "true"
+          id.token.claim: "true"
+          userinfo.token.claim: "false"
+          introspection.token.claim: "true"
+      # Centers (K3): admin-only, multi-valued user attribute; a JSON array in the token.
+      - name: center_ids
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        consentRequired: false
+        config:
+          user.attribute: center_ids
+          claim.name: center_ids
+          jsonType.label: String
+          multivalued: "true"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          userinfo.token.claim: "false"
+          introspection.token.claim: "true"
+      - name: locale
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        consentRequired: false
+        config:
+          user.attribute: locale
+          claim.name: locale
+          jsonType.label: String
+          multivalued: "false"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          userinfo.token.claim: "false"
+          introspection.token.claim: "true"
