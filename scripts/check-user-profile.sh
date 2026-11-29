@@ -95,7 +95,8 @@ check profile.json '[.attributes[] | select(.permissions.edit | index("user")) |
 # Client scope clingrove-api (K6, LLD-PLT-03 §3.1, §3.2).
 check scope.json '.protocol' '"openid-connect"'
 check scope.json '.attributes["include.in.token.scope"]' '"false"'
-check scope.json '.protocolMappers | length' '4'
+# 4 claim mappers here plus the roles mapper (CLG-91, asserted in check-roles.sh).
+check scope.json '.protocolMappers | length' '5'
 check scope.json '[.protocolMappers[] | select(.protocolMapper == "oidc-audience-mapper") | .config | {a: ."included.custom.audience", at: ."access.token.claim", id: ."id.token.claim"}]' \
   '[{"a":"clingrove-api","at":"true","id":"false"}]'
 # mapper <claim> <multivalued> <id token>
