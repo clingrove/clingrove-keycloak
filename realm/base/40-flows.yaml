@@ -1,0 +1,121 @@
+realm: clingrove
+
+# MFA login flow (K5, D-09). TOTP only in v1.
+# - Users with the helper role MFA_REQUIRED (via ORG_ADMIN, CENTER_ADMIN, DOCTOR) always get
+#   the OTP form; without a configured authenticator, the OTP form starts CONFIGURE_TOTP, so
+#   setup is forced on first login.
+# - Everyone else gets the OTP form only if they set up TOTP themselves.
+# The two subflows have opposite role conditions, so at most one of them runs (no double
+# prompt). The direct grant flow stays the built-in default.
+browserFlow: clingrove-browser
+
+# OTP policy: TOTP, HmacSHA1, 6 digits, 30 s period, look-ahead 1 (authenticator-app default).
+otpPolicyType: totp
+otpPolicyAlgorithm: HmacSHA1
+otpPolicyDigits: 6
+otpPolicyPeriod: 30
+otpPolicyLookAheadWindow: 1
+
+# requiredActions is a fully managed list: required actions live only in this file.
+requiredActions:
+  - alias: CONFIGURE_TOTP
+    name: Configure OTP
+    providerId: CONFIGURE_TOTP
+    enabled: true
+    defaultAction: false
+    priority: 10
+
+# authenticationFlows and authenticatorConfig are fully managed lists: they live only in
+# this file. Subflow aliases are realm-wide, so they carry a clingrove- prefix (the built-in
+# browser flow already has a "forms" subflow). Configs have stable aliases so re-imports
+# update them in place.
+authenticationFlows:
+  - alias: clingrove-browser
+    description: "Browser login: cookie, or username/password plus OTP (K5)"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-cookie
+        requirement: ALTERNATIVE
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - flowAlias: clingrove-browser-forms
+        requirement: ALTERNATIVE
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+
+  - alias: clingrove-browser-forms
+    description: "Username/password, then OTP when required or configured"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-username-password-form
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - flowAlias: clingrove-mfa-required
+        requirement: CONDITIONAL
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+      - flowAlias: clingrove-mfa-optional
+        requirement: CONDITIONAL
+        priority: 30
+        authenticatorFlow: true
+        userSetupAllowed: false
+
+  - alias: clingrove-mfa-required
+    description: "OTP for users with MFA_REQUIRED; forces TOTP setup if missing"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: clingrove-mfa-required-role
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: auth-otp-form
+        requirement: REQUIRED
+        priority: 20
+        authenticatorFlow: false
+        userSetupAllowed: false
+
+  - alias: clingrove-mfa-optional
+    description: "OTP for users without MFA_REQUIRED who configured TOTP"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: clingrove-mfa-optional-role
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: conditional-user-configured
+        requirement: REQUIRED
+        priority: 20
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: auth-otp-form
+        requirement: REQUIRED
+        priority: 30
+        authenticatorFlow: false
+        userSetupAllowed: false
+
+authenticatorConfig:
+  - alias: clingrove-mfa-required-role
+    config:
+      condUserRole: MFA_REQUIRED
+      negate: "false"
+  - alias: clingrove-mfa-optional-role
+    config:
+      condUserRole: MFA_REQUIRED
+      negate: "true"
