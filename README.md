@@ -15,8 +15,10 @@ realm/
     10-dev.yaml    dev clients clingrove-dev-cli / clingrove-dev-noaud and 14 seed users
 docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
 scripts/         check-*.sh: assert the live realm (settings, user profile, roles, MFA flow; make test)
+                 test-realm.sh: end-to-end token, clingrove-web and admin-only checks (make test)
+ci/compose.yml   Keycloak + config-cli (realm/base + realm/dev) for the CI realm-tests job
                  check-no-dev-in-base.sh: realm/base/ has no dev content (make lint, CI)
-.github/workflows/ci.yml   yamllint + gitleaks on every PR and push to main
+.github/workflows/ci.yml   yamllint + gitleaks + realm-tests on every PR and push to main
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
 Makefile         help, lint, test
 ```
@@ -40,8 +42,15 @@ Files in a folder are applied in name order, so they are prefixed `00-`, `10-`, 
   client must set `fullScopeAllowed: false` and must not have the built-in `roles` client
   scope (default or optional). Roles reach the token only as the flat `roles` claim of the
   `clingrove-api` scope, limited to the seven business roles by its scope mappings. With full
-  scope allowed or the `roles` scope attached, the helper role `MFA_REQUIRED` (K5) and
-  `realm_access` leak into tokens.
+  scope allowed or the `roles` scope attached, `realm_access`, `resource_access` and the
+  helper role `MFA_REQUIRED` (K5) leak into tokens.
+- **Helper roles are client roles, never realm-role composites.** Keycloak expands composites
+  when it checks scope mappings, so a realm role inside `DOCTOR` would reach the `roles` claim.
+  `MFA_REQUIRED` is therefore the client role `clingrove-mfa.MFA_REQUIRED`
+  (`25-clients.yaml`, `30-roles.yaml`); the realm-role mapper never emits client roles.
+- **realm/dev/ repeats the `clients` list**, so config-cli must run with
+  `IMPORT_MANAGED_CLIENT=no-delete` in dev (clingrove-infra, `ci/compose.yml`); otherwise the
+  dev import deletes the base clients (spike Q3).
 
 ## How it is applied
 
@@ -77,10 +86,30 @@ See the `clingrove-infra` README for the exact make target and env variables.
 ```sh
 make lint    # yamllint on realm/ (needs yamllint 1.38: pipx install yamllint==1.38.0)
              # + check-no-dev-in-base.sh
-make test    # check the live realm via the admin API (stack must be up)
+make test    # every scripts/check-*.sh, then scripts/test-realm.sh (stack must be up,
+             # realm/dev applied; passwords from ../clingrove-infra/secrets or env)
 ```
 
-CI runs `make lint` (yamllint and the dev-content guard) and gitleaks (full history) on every pull request and push to `main`.
+`scripts/test-realm.sh` gets tokens from `clingrove-dev-cli` (`KC_DEV_USER_PASSWORD`) and
+checks the token contract (T1-T3), that `clingrove-web` refuses password login, missing PKCE
+and unknown return addresses (T4-T6), and via the admin API that `org_id` / `center_ids` are
+admin-only and the MFA composites and browser flow are set (T7-T8). Each check prints PASS/FAIL.
+
+Against the infra stack, `check-realm-settings.sh` needs the infra SMTP values:
+`KC_SMTP_HOST=mailpit KC_SMTP_PORT=1025 KC_SMTP_FROM=no-reply@clingrove.local make test`.
+
+CI runs `make lint` (yamllint and the dev-content guard) and gitleaks (full history) on every
+pull request and push to `main`. The `realm-tests` job starts `ci/compose.yml` with random
+admin and dev-user passwords, applies the realm, runs `make test` and tears the stack down.
+Locally:
+
+```sh
+export KC_ADMIN_PASSWORD=... KC_DEV_USER_PASSWORD=... CLINGROVE_KC_ADMIN_PASSWORD=...
+docker compose -f ci/compose.yml up -d --wait keycloak
+docker compose -f ci/compose.yml run --rm keycloak-config
+KC_SMTP_HOST=mailpit KC_SMTP_PORT=1025 KC_SMTP_FROM=no-reply@clingrove.local make test
+docker compose -f ci/compose.yml down -v
+```
 
 ## Dev users and clients (dev only)
 
@@ -132,12 +161,13 @@ the user has set one up.
 The realm's browser flow is `clingrove-browser` (`realm/base/40-flows.yaml`). TOTP is the
 only second factor in v1.
 
-- **Required** for users with the helper role `MFA_REQUIRED`, which comes with `ORG_ADMIN`,
+- **Required** for users with the helper client role `clingrove-mfa.MFA_REQUIRED`, which
+  comes with `ORG_ADMIN`,
   `CENTER_ADMIN` and `DOCTOR`. A user without TOTP set up is sent to TOTP setup on first login.
 - **Optional** for everyone else: they are asked for a code only if they set up TOTP themselves.
 
 After username and password there are two conditional subflows: `clingrove-mfa-required`
-(has `MFA_REQUIRED`) and `clingrove-mfa-optional` (does not have `MFA_REQUIRED` and has TOTP
+(has `clingrove-mfa.MFA_REQUIRED`) and `clingrove-mfa-optional` (does not have `MFA_REQUIRED` and has TOTP
 configured). The role conditions are opposites, so at most one subflow runs and nobody is asked
 for a code twice. A single "user configured" check would not force setup for required users.
 The direct grant flow stays the Keycloak default. `scripts/check-flow.sh` (`make test`) checks it.

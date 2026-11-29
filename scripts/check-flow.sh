@@ -89,7 +89,7 @@ check totp.json '.enabled' 'true'
 EXPECTED_TREE='["0|auth-cookie|ALTERNATIVE","0|clingrove-browser-forms|ALTERNATIVE","1|auth-username-password-form|REQUIRED","1|clingrove-mfa-required|CONDITIONAL","2|conditional-user-role|REQUIRED","2|auth-otp-form|REQUIRED","1|clingrove-mfa-optional|CONDITIONAL","2|conditional-user-role|REQUIRED","2|conditional-user-configured|REQUIRED","2|auth-otp-form|REQUIRED"]'
 check executions.json '[.[] | "\(.level)|\(if .authenticationFlow then .displayName else .providerId end)|\(.requirement)"]' "$EXPECTED_TREE"
 
-# Role conditions: same role MFA_REQUIRED, not negated in mfa-required, negated in mfa-optional.
+# Role conditions: same client role clingrove-mfa.MFA_REQUIRED, not negated in mfa-required, negated in mfa-optional.
 for pair in "clingrove-mfa-required:false" "clingrove-mfa-optional:true"; do
   flow="${pair%%:*}" negate="${pair##*:}"
   config_id="$(jq -r --arg f "$flow" '
@@ -103,7 +103,7 @@ for pair in "clingrove-mfa-required:false" "clingrove-mfa-optional:true"; do
   fi
   api "authentication/config/$config_id" >"$WORK_DIR/config-$flow.json"
   check "config-$flow.json" '{alias, role: .config.condUserRole, negate: .config.negate}' \
-    "{\"alias\":\"$flow-role\",\"role\":\"MFA_REQUIRED\",\"negate\":\"$negate\"}"
+    "{\"alias\":\"$flow-role\",\"role\":\"clingrove-mfa.MFA_REQUIRED\",\"negate\":\"$negate\"}"
 done
 
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"

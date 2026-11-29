@@ -1,5 +1,6 @@
 realm: clingrove
 
+# Applied before 30-roles.yaml: the client role clingrove-mfa.MFA_REQUIRED needs its client.
 # Clients of the clingrove realm. Remote state stays on, so the built-in clients
 # (account, admin-cli, broker, realm-management, security-admin-console, ...) are kept.
 clients:
@@ -32,4 +33,23 @@ clients:
       - profile
       - email
       - web-origins
+    optionalClientScopes: []
+  # Holder of the helper client role MFA_REQUIRED (K5), not an app: no flows, no redirect
+  # URIs, so it can never get a token. MFA_REQUIRED is a client role, not a realm role,
+  # because Keycloak expands composites in scope mappings: as a realm-role child of DOCTOR
+  # it reached the flat "roles" claim. The realm-role mapper never emits client roles.
+  - clientId: clingrove-mfa
+    name: Clingrove MFA helper (no login)
+    protocol: openid-connect
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    redirectUris: []
+    webOrigins: []
+    defaultClientScopes: []
     optionalClientScopes: []

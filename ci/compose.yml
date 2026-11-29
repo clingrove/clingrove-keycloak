@@ -1,0 +1,72 @@
+# CI stack for make test (CLG-96): Keycloak plus one keycloak-config-cli run that applies
+# realm/base then realm/dev. Same Keycloak tag, hostname and config-cli settings as
+# clingrove-infra/compose.yml, but no postgres (start-dev uses its built-in dev database)
+# and no Docker secrets: the passwords come from env set by the CI job.
+#
+#   KC_ADMIN_PASSWORD     bootstrap admin password (user kcadmin)
+#   KC_DEV_USER_PASSWORD  password of the realm/dev seed users
+#
+# Usage (repo root):
+#   docker compose -f ci/compose.yml up -d --wait keycloak
+#   docker compose -f ci/compose.yml run --rm keycloak-config
+#   make test
+#   docker compose -f ci/compose.yml down -v
+name: clingrove-keycloak-ci
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: kcadmin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+      # Same as clingrove-infra: iss=http://127.0.0.1:8180/realms/clingrove.
+      KC_HOSTNAME: http://127.0.0.1:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      TZ: UTC
+    ports:
+      - "127.0.0.1:8180:8080"
+    healthcheck:
+      # The image has no curl: plain HTTP over bash /dev/tcp.
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - >-
+          exec 3<>/dev/tcp/localhost/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q UP <&3
+      interval: 10s
+      retries: 20
+      start_period: 30s
+
+  keycloak-config:
+    # One-shot; exit code = config-cli exit code.
+    image: adorsys/keycloak-config-cli:6.6.0-26.8.1
+    restart: "no"
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_USER: kcadmin
+      KEYCLOAK_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD}
+      KEYCLOAK_AVAILABILITYCHECK_ENABLED: "true"
+      KEYCLOAK_AVAILABILITYCHECK_TIMEOUT: 120s
+      IMPORT_FILES_LOCATIONS: /config/base/*.yaml,/config/dev/*.yaml
+      IMPORT_VARSUBSTITUTION_ENABLED: "true"
+      IMPORT_REMOTESTATE_ENABLED: "true"
+      # Dev only, same as clingrove-infra in dev: realm/dev/10-dev.yaml has its own clients
+      # list, and with full management it would delete the base clients (spike CLG-87 Q3).
+      IMPORT_MANAGED_CLIENT: no-delete
+      KC_DEV_USER_PASSWORD: ${KC_DEV_USER_PASSWORD:?set KC_DEV_USER_PASSWORD}
+      CLINGROVE_WEB_BASE_URL: http://127.0.0.1:8080
+      # Same SMTP values as clingrove-infra (Mailpit); nothing sends mail in CI.
+      KC_SMTP_HOST: mailpit
+      KC_SMTP_PORT: "1025"
+      KC_SMTP_FROM: no-reply@clingrove.local
+      TZ: UTC
+    entrypoint: ["java", "-Dpolyglot.engine.userResourceCache=/tmp/graalvm", "-jar", "/app/keycloak-config-cli.jar"]
+    volumes:
+      - ../realm:/config:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy

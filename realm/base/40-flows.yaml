@@ -1,8 +1,8 @@
 realm: clingrove
 
 # MFA login flow (K5, D-09). TOTP only in v1.
-# - Users with the helper role MFA_REQUIRED (via ORG_ADMIN, CENTER_ADMIN, DOCTOR) always get
-#   the OTP form; without a configured authenticator, the OTP form starts CONFIGURE_TOTP, so
+# - Users with the helper client role clingrove-mfa.MFA_REQUIRED (via ORG_ADMIN,
+#   CENTER_ADMIN, DOCTOR) always get the OTP form; without a configured authenticator, the OTP form starts CONFIGURE_TOTP, so
 #   setup is forced on first login.
 # - Everyone else gets the OTP form only if they set up TOTP themselves.
 # The two subflows have opposite role conditions, so at most one of them runs (no double
@@ -113,9 +113,9 @@ authenticationFlows:
 authenticatorConfig:
   - alias: clingrove-mfa-required-role
     config:
-      condUserRole: MFA_REQUIRED
+      condUserRole: clingrove-mfa.MFA_REQUIRED
       negate: "false"
   - alias: clingrove-mfa-optional-role
     config:
-      condUserRole: MFA_REQUIRED
+      condUserRole: clingrove-mfa.MFA_REQUIRED
       negate: "true"
