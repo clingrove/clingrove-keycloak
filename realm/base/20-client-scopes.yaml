@@ -62,3 +62,19 @@ clientScopes:
           id.token.claim: "false"
           userinfo.token.claim: "false"
           introspection.token.claim: "true"
+      # Flat roles claim (LLD-PLT-03 §3.2), not realm_access.roles. Only realm roles in this
+      # scope's scope mappings (in 30-roles.yaml: the seven business roles) are written, so
+      # MFA_REQUIRED (K5) never appears, as long as the client has fullScopeAllowed false
+      # (README).
+      - name: roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-realm-role-mapper
+        consentRequired: false
+        config:
+          claim.name: roles
+          jsonType.label: String
+          multivalued: "true"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          userinfo.token.claim: "false"
+          introspection.token.claim: "true"

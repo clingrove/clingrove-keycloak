@@ -1,0 +1,50 @@
+realm: clingrove
+
+# roles is a fully managed list: realm roles live only in this file (spike CLG-87 Q3).
+# Remote state stays on, so the built-in roles (default-roles-clingrove, offline_access,
+# uma_authorization) are kept.
+roles:
+  realm:
+    # Business roles (K4). Only these seven are scope-mapped to clingrove-api, so only they
+    # reach the flat "roles" claim (LLD-PLT-03 §3.2).
+    - name: ORG_ADMIN
+      description: "Organisation administrator"
+      composite: true
+      composites:
+        realm: [MFA_REQUIRED]
+    - name: CENTER_ADMIN
+      description: "Center administrator"
+      composite: true
+      composites:
+        realm: [MFA_REQUIRED]
+    - name: DOCTOR
+      description: "Doctor"
+      composite: true
+      composites:
+        realm: [MFA_REQUIRED]
+    - name: NURSE
+      description: "Nurse"
+    - name: RECEPTIONIST
+      description: "Receptionist"
+    - name: BILLING_CLERK
+      description: "Billing clerk"
+    - name: LAB
+      description: "Laboratory staff"
+    # Helper role (K5): marks users who must pass MFA at login. Not scope-mapped anywhere.
+    - name: MFA_REQUIRED
+      description: "Helper role: MFA required at login. Never in tokens."
+
+# Realm roles in scope for clingrove-api (its "roles" mapper is in 20-client-scopes.yaml):
+# the seven business roles (K4) only. Not MFA_REQUIRED, default-roles-clingrove,
+# offline_access or uma_authorization. Kept here, not in 20, because config-cli applies
+# each file on its own in name order and the roles must exist first.
+scopeMappings:
+  - clientScope: clingrove-api
+    roles:
+      - ORG_ADMIN
+      - CENTER_ADMIN
+      - DOCTOR
+      - NURSE
+      - RECEPTIONIST
+      - BILLING_CLERK
+      - LAB

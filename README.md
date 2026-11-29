@@ -32,6 +32,12 @@ Files in a folder are applied in name order, so they are prefixed `00-`, `10-`, 
   else that must not reach a shared environment goes there, and only there. `realm/base/`
   must be safe to apply anywhere.
 - One realm, `clingrove`, for all organisations (K1). Do not add other realms.
+- **Clients: `fullScopeAllowed: false` and no default `roles` client scope.** Every Clingrove
+  client must set `fullScopeAllowed: false` and must not have the built-in `roles` client
+  scope (default or optional). Roles reach the token only as the flat `roles` claim of the
+  `clingrove-api` scope, limited to the seven business roles by its scope mappings. With full
+  scope allowed or the `roles` scope attached, the helper role `MFA_REQUIRED` (K5) and
+  `realm_access` leak into tokens.
 
 ## How it is applied
 
