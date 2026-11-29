@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Roles check (CLG-91): log in to the Keycloak Admin REST API and assert the realm roles
-# (30-roles.yaml) and the realm-role scope mappings of clingrove-api (20-client-scopes.yaml).
+# Roles check (CLG-91): log in to the Keycloak Admin REST API and assert the realm roles,
+# the client role clingrove-mfa.MFA_REQUIRED (30-roles.yaml) and the realm-role scope mappings
+# of clingrove-api (20-client-scopes.yaml).
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)
@@ -64,6 +65,9 @@ api client-scopes | jq '[.[] | select(.name == "clingrove-api")] | first // {}' 
 scope_id="$(jq -r '.id // empty' "$WORK_DIR/scope.json" | tr -d '\r')"
 [[ -n "$scope_id" ]] || die "client scope clingrove-api not found"
 api "client-scopes/$scope_id/scope-mappings/realm" >"$WORK_DIR/scope-roles.json"
+mfa_client_id="$(api "clients?clientId=clingrove-mfa" | jq -r 'first.id // empty' | tr -d '\r')"
+[[ -n "$mfa_client_id" ]] || die "client clingrove-mfa not found"
+api "clients/$mfa_client_id/roles?briefRepresentation=false" >"$WORK_DIR/mfa-roles.json"
 
 failures=0
 # check <file> <jq path> <expected JSON value>
@@ -81,18 +85,22 @@ check() {
 BUSINESS='["BILLING_CLERK","CENTER_ADMIN","DOCTOR","LAB","NURSE","ORG_ADMIN","RECEPTIONIST"]'
 BUILTIN='["default-roles-clingrove","offline_access","uma_authorization"]'
 
-# Realm roles (K4, K5): the 8 roles plus the Keycloak built-ins, nothing else.
-check roles.json '[.[].name | select(startswith("default-roles-") or . == "offline_access" or . == "uma_authorization" | not)] | sort' \
-  '["BILLING_CLERK","CENTER_ADMIN","DOCTOR","LAB","MFA_REQUIRED","NURSE","ORG_ADMIN","RECEPTIONIST"]'
+# Realm roles (K4): the 7 business roles plus the Keycloak built-ins, nothing else.
+check roles.json '[.[].name | select(startswith("default-roles-") or . == "offline_access" or . == "uma_authorization" | not)] | sort' "$BUSINESS"
 check roles.json '[.[].name | select(startswith("default-roles-") or . == "offline_access" or . == "uma_authorization")] | sort' "$BUILTIN"
 
-# Composites: ORG_ADMIN, CENTER_ADMIN, DOCTOR contain exactly MFA_REQUIRED; the rest are plain.
+# Helper role (K5): client role clingrove-mfa.MFA_REQUIRED, the only role of clingrove-mfa.
+# A client role, so the realm-role "roles" mapper never emits it.
+check mfa-roles.json '[.[] | {name, description}]' '[{"name":"MFA_REQUIRED","description":"Helper role: MFA required at login. Never in tokens."}]'
+
+# Composites: ORG_ADMIN, CENTER_ADMIN, DOCTOR contain exactly clingrove-mfa.MFA_REQUIRED;
+# the rest are plain.
 for role in ORG_ADMIN CENTER_ADMIN DOCTOR; do
   api "roles/$role/composites" >"$WORK_DIR/composites-$role.json"
-  check "composites-$role.json" '[.[] | {name, clientRole}]' '[{"name":"MFA_REQUIRED","clientRole":false}]'
+  check "composites-$role.json" '[.[] | {name, clientRole, containerId}]' \
+    "[{\"name\":\"MFA_REQUIRED\",\"clientRole\":true,\"containerId\":\"$mfa_client_id\"}]"
 done
 check roles.json '[.[] | select(.composite) | .name | select(startswith("default-roles-") | not)] | sort' '["CENTER_ADMIN","DOCTOR","ORG_ADMIN"]'
-check roles.json '.[] | select(.name == "MFA_REQUIRED") | .description' '"Helper role: MFA required at login. Never in tokens."'
 
 # Flat "roles" claim on clingrove-api: access token only, multi-valued (LLD-PLT-03 §3.2).
 check scope.json '[.protocolMappers[] | select(.protocolMapper == "oidc-usermodel-realm-role-mapper") | .config | {c: ."claim.name", m: .multivalued, at: ."access.token.claim", id: ."id.token.claim", ui: ."userinfo.token.claim"}]'   '[{"c":"roles","m":"true","at":"true","id":"false","ui":"false"}]'

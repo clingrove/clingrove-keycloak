@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Clients check (CLG-93): log in to the Keycloak Admin REST API and assert the client
-# clingrove-web (50-clients.yaml).
+# clingrove-web (25-clients.yaml).
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)

@@ -11,9 +11,7 @@ lint: ## Lint realm YAML (realm/) and check realm/base/ has no dev content
 	yamllint -s $(LINT_PATHS)
 	@bash scripts/check-no-dev-in-base.sh
 
-test: ## Check the live realm (check-realm-settings.sh, check-user-profile.sh, check-roles.sh, check-flow.sh, check-clients.sh; stack must be up)
-	@bash scripts/check-realm-settings.sh
-	@bash scripts/check-user-profile.sh
-	@bash scripts/check-roles.sh
-	@bash scripts/check-flow.sh
-	@bash scripts/check-clients.sh
+test: ## Run every scripts/check-*.sh, then scripts/test-realm.sh (live realm; stack must be up)
+	@set -e; for s in scripts/check-*.sh; do echo "== $$s"; bash "$$s"; done
+	@echo "== scripts/test-realm.sh"
+	@bash scripts/test-realm.sh

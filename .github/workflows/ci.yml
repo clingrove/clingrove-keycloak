@@ -40,3 +40,41 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: gitleaks (full history)
         run: gitleaks git --config .gitleaks.toml --redact --verbose --no-banner .
+
+  realm-tests:
+    name: realm-tests
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE: docker compose -f ci/compose.yml
+      # Same SMTP values as ci/compose.yml / clingrove-infra (check-realm-settings.sh).
+      KC_SMTP_HOST: mailpit
+      KC_SMTP_PORT: "1025"
+      KC_SMTP_FROM: no-reply@clingrove.local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Generate passwords
+        # Random per run, masked in logs. The dev-user password meets the realm policy
+        # (12+ chars, not username/email).
+        run: |
+          admin="$(openssl rand -hex 24)"
+          dev="Dev-$(openssl rand -hex 16)"
+          echo "::add-mask::$admin"
+          echo "::add-mask::$dev"
+          {
+            echo "KC_ADMIN_PASSWORD=$admin"
+            echo "CLINGROVE_KC_ADMIN_PASSWORD=$admin"
+            echo "KC_DEV_USER_PASSWORD=$dev"
+          } >> "$GITHUB_ENV"
+      - name: Start Keycloak
+        run: $COMPOSE up -d --wait keycloak
+      - name: Apply realm/base + realm/dev (config-cli)
+        # Blocks until config-cli exits; its exit code fails the step.
+        run: $COMPOSE run --rm keycloak-config
+      - name: make test
+        run: make test
+      - name: Keycloak logs on failure
+        if: failure()
+        run: $COMPOSE logs --tail 200 keycloak
+      - name: Tear down
+        if: always()
+        run: $COMPOSE down -v

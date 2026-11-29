@@ -1,6 +1,7 @@
 realm: clingrove
 
-# roles is a fully managed list: realm roles live only in this file (spike CLG-87 Q3).
+# roles is a fully managed list: realm and client roles live only in this file (spike
+# CLG-87 Q3).
 # Remote state stays on, so the built-in roles (default-roles-clingrove, offline_access,
 # uma_authorization) are kept.
 roles:
@@ -11,17 +12,20 @@ roles:
       description: "Organisation administrator"
       composite: true
       composites:
-        realm: [MFA_REQUIRED]
+        client:
+          clingrove-mfa: [MFA_REQUIRED]
     - name: CENTER_ADMIN
       description: "Center administrator"
       composite: true
       composites:
-        realm: [MFA_REQUIRED]
+        client:
+          clingrove-mfa: [MFA_REQUIRED]
     - name: DOCTOR
       description: "Doctor"
       composite: true
       composites:
-        realm: [MFA_REQUIRED]
+        client:
+          clingrove-mfa: [MFA_REQUIRED]
     - name: NURSE
       description: "Nurse"
     - name: RECEPTIONIST
@@ -30,12 +34,16 @@ roles:
       description: "Billing clerk"
     - name: LAB
       description: "Laboratory staff"
-    # Helper role (K5): marks users who must pass MFA at login. Not scope-mapped anywhere.
-    - name: MFA_REQUIRED
-      description: "Helper role: MFA required at login. Never in tokens."
+  client:
+    # Helper role (K5): marks users who must pass MFA at login. A client role of
+    # clingrove-mfa (25-clients.yaml), not a realm role: scope mappings expand composites,
+    # and the flat "roles" claim carries realm roles only, so it never reaches a token.
+    clingrove-mfa:
+      - name: MFA_REQUIRED
+        description: "Helper role: MFA required at login. Never in tokens."
 
 # Realm roles in scope for clingrove-api (its "roles" mapper is in 20-client-scopes.yaml):
-# the seven business roles (K4) only. Not MFA_REQUIRED, default-roles-clingrove,
+# the seven business roles (K4) only. Not default-roles-clingrove,
 # offline_access or uma_authorization. Kept here, not in 20, because config-cli applies
 # each file on its own in name order and the roles must exist first.
 scopeMappings:
