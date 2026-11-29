@@ -13,7 +13,7 @@ realm/
     00-realm.yaml  realm name and core settings (more files added per E3 task)
   dev/           dev-only content (seed users, test clients); never applied outside dev
 docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
-scripts/         check-realm-settings.sh: asserts the live realm settings (make test)
+scripts/         check-*.sh: assert the live realm (settings, user profile, roles, MFA flow; make test)
 .github/workflows/ci.yml   yamllint + gitleaks on every PR and push to main
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
 Makefile         help, lint, test
@@ -72,10 +72,25 @@ See the `clingrove-infra` README for the exact make target and env variables.
 
 ```sh
 make lint    # yamllint on realm/ (needs yamllint 1.38: pipx install yamllint==1.38.0)
-make test    # placeholder: no tests yet
+make test    # check the live realm via the admin API (stack must be up)
 ```
 
 CI runs `make lint` and gitleaks (full history) on every pull request and push to `main`.
+
+## MFA at login (K5)
+
+The realm's browser flow is `clingrove-browser` (`realm/base/40-flows.yaml`). TOTP is the
+only second factor in v1.
+
+- **Required** for users with the helper role `MFA_REQUIRED`, which comes with `ORG_ADMIN`,
+  `CENTER_ADMIN` and `DOCTOR`. A user without TOTP set up is sent to TOTP setup on first login.
+- **Optional** for everyone else: they are asked for a code only if they set up TOTP themselves.
+
+After username and password there are two conditional subflows: `clingrove-mfa-required`
+(has `MFA_REQUIRED`) and `clingrove-mfa-optional` (does not have `MFA_REQUIRED` and has TOTP
+configured). The role conditions are opposites, so at most one subflow runs and nobody is asked
+for a code twice. A single "user configured" check would not force setup for required users.
+The direct grant flow stays the Keycloak default. `scripts/check-flow.sh` (`make test`) checks it.
 
 ## Decisions (E3)
 
