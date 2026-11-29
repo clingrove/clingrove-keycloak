@@ -12,6 +12,7 @@ realm/
   base/          realm config shared by every environment
     00-realm.yaml  realm name and core settings (more files added per E3 task)
   dev/           dev-only content (seed users, test clients); never applied outside dev
+docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
 scripts/         helper scripts (none yet)
 .github/workflows/ci.yml   yamllint + gitleaks on every PR and push to main
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
@@ -48,6 +49,15 @@ git clone https://github.com/clingrove/clingrove-infra.git
 git clone https://github.com/clingrove/clingrove-keycloak.git
 cd clingrove-infra && make up    # start Keycloak; then run the config-cli target there
 ```
+
+Pinned keycloak-config-cli image (matches Keycloak 26.8.2 in `clingrove-infra`):
+
+```
+adorsys/keycloak-config-cli:6.6.0-26.8.1
+```
+
+Pin this exact tag, not the moving `6.6.0-26` / `latest-26` aliases. Bump it together with the
+Keycloak image. Findings and required settings: [docs/spike-config-cli.md](docs/spike-config-cli.md).
 
 In dev, config-cli imports `realm/base/` then `realm/dev/`; elsewhere only `realm/base/`.
 See the `clingrove-infra` README for the exact make target and env variables.
