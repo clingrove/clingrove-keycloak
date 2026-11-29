@@ -1,0 +1,4 @@
+# Never commit secrets or local overrides.
+secrets/
+.env
+*.local.yaml

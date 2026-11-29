@@ -1,0 +1,8 @@
+extends: default
+
+rules:
+  document-start: disable
+  line-length:
+    max: 140
+  truthy:
+    check-keys: false  # allow the GitHub Actions `on:` key
