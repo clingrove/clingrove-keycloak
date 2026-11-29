@@ -1,3 +1,51 @@
 realm: clingrove
 enabled: true
 displayName: Clingrove
+sslRequired: external
+
+# Tokens and sessions (K7): access token 5 min, idle session 30 min, max session 10 h.
+accessTokenLifespan: 300
+ssoSessionIdleTimeout: 1800
+ssoSessionMaxLifespan: 36000
+# Refresh-token rotation: each refresh token can be used once.
+revokeRefreshToken: true
+refreshTokenMaxReuse: 0
+
+# Brute-force lockout (K7): temporary lockout after 5 failures, wait grows by 60 s up to 15 min.
+bruteForceProtected: true
+permanentLockout: false
+failureFactor: 5
+waitIncrementSeconds: 60
+maxFailureWaitSeconds: 900
+
+# Password policy (K7).
+passwordPolicy: "length(12) and notUsername and notEmail"
+
+# Login options.
+registrationAllowed: false
+resetPasswordAllowed: true
+rememberMe: false
+loginWithEmailAllowed: true
+duplicateEmailsAllowed: false
+
+# Locales (K10), built-in login theme.
+# ASSUMPTION (D-08): defaultLocale ar.
+internationalizationEnabled: true
+supportedLocales: [ar, en]
+defaultLocale: ar
+
+# SMTP: host, port and sender come from env set by clingrove-infra (no hosts in this file).
+# The ":-" defaults only keep the import working until infra passes KC_SMTP_* (task 23.3).
+smtpServer:
+  host: "$(env:KC_SMTP_HOST:-localhost)"
+  port: "$(env:KC_SMTP_PORT:-25)"
+  from: "$(env:KC_SMTP_FROM:-no-reply@localhost)"
+  auth: "false"
+  starttls: "false"
+
+# Events (K12): login events stored for 90 days; admin events without request bodies.
+# ASSUMPTION (D-08): eventsExpiration 7776000 s (90 days).
+eventsEnabled: true
+eventsExpiration: 7776000
+adminEventsEnabled: true
+adminEventsDetailsEnabled: false

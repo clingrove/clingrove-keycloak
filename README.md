@@ -13,7 +13,7 @@ realm/
     00-realm.yaml  realm name and core settings (more files added per E3 task)
   dev/           dev-only content (seed users, test clients); never applied outside dev
 docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
-scripts/         helper scripts (none yet)
+scripts/         check-realm-settings.sh: asserts the live realm settings (make test)
 .github/workflows/ci.yml   yamllint + gitleaks on every PR and push to main
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
 Makefile         help, lint, test
