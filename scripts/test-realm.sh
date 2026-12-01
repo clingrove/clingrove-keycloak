@@ -13,16 +13,29 @@
 #   T7 user profile: org_id and center_ids editable by admin only
 #   T8 ORG_ADMIN, CENTER_ADMIN, DOCTOR include MFA_REQUIRED; browserFlow clingrove-browser
 #   T9 super.dev token: roles ["SUPER_USER"], no org_id, no center_ids, aud clingrove-api
+#   T10 clingrove-platform: no code_challenge -> error; unknown redirect_uri -> refused
+#   T11 clingrove-platform login: orgadmin.a -> access denied; super.dev -> OTP step
+#   T12 orgadmin.a and doctor.a tokens never carry SUPER_USER
+#   T13 clingrove-tenant-admin token: create user 201, map DOCTOR 204, map SUPER_USER 403,
+#       GET realm 403; the test user is always deleted (trap)
+#   T14 clingrove-tenant-admin token has no org_id; password grant on it is refused
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)
 #   KC_ISSUER              expected iss (default $KC_URL/realms/clingrove)
 #   CLINGROVE_WEB_BASE_URL web app base URL (default http://127.0.0.1:8080)
+#   CLINGROVE_PLATFORM_BASE_URL platform app base URL (default http://127.0.0.1:8090)
 #   KC_DEV_USER_PASSWORD           seed-user password, or
 #   KC_DEV_USER_PASSWORD_FILE      file holding it (default ../clingrove-infra/secrets/kc_dev_user_password)
 #   CLINGROVE_KC_ADMIN_USER          admin user (default kcadmin)
 #   CLINGROVE_KC_ADMIN_PASSWORD      admin password, or
 #   CLINGROVE_KC_ADMIN_PASSWORD_FILE file holding it (default ../clingrove-infra/secrets/kc_admin)
+#   KC_TENANT_ADMIN_CLIENT_SECRET      clingrove-tenant-admin secret, or
+#   KC_TENANT_ADMIN_CLIENT_SECRET_FILE file holding it (default ../clingrove-infra/secrets/kc_tenant_admin_client_secret)
+#
+# T13 SUPER_USER check: if the service account holds realm-management roles (the CLG-117
+# fallback instead of admin permissions v2), a SUPER_USER mapping is not blocked; the check
+# then prints "KNOWN GAP (fallback)" and a warning instead of failing.
 #
 # Passwords go to curl on stdin and tokens through mode-600 files, so neither appears in
 # argv or output. Each check prints PASS/FAIL; exit 1 on any FAIL.
@@ -35,9 +48,11 @@ KC_URL="${KC_URL:-http://127.0.0.1:8180}"
 REALM="clingrove"
 KC_ISSUER="${KC_ISSUER:-http://127.0.0.1:8180/realms/$REALM}"
 CLINGROVE_WEB_BASE_URL="${CLINGROVE_WEB_BASE_URL:-http://127.0.0.1:8080}"
+CLINGROVE_PLATFORM_BASE_URL="${CLINGROVE_PLATFORM_BASE_URL:-http://127.0.0.1:8090}"
 KC_DEV_USER_PASSWORD_FILE="${KC_DEV_USER_PASSWORD_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_dev_user_password}"
 CLINGROVE_KC_ADMIN_USER="${CLINGROVE_KC_ADMIN_USER:-kcadmin}"
 CLINGROVE_KC_ADMIN_PASSWORD_FILE="${CLINGROVE_KC_ADMIN_PASSWORD_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_admin}"
+KC_TENANT_ADMIN_CLIENT_SECRET_FILE="${KC_TENANT_ADMIN_CLIENT_SECRET_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_tenant_admin_client_secret}"
 
 OIDC="$KC_URL/realms/$REALM/protocol/openid-connect"
 
@@ -54,7 +69,22 @@ command -v curl >/dev/null || die "curl is not installed"
 
 WORK_DIR="$(mktemp -d)"
 chmod 700 "$WORK_DIR"
-trap 'rm -rf "$WORK_DIR"' EXIT
+# T13 creates a user; cleanup deletes it (admin token) before the work dir goes away.
+TEST_USER_ID=""
+cleanup() {
+  if [[ -n "$TEST_USER_ID" && -s "$WORK_DIR/auth-header" ]]; then
+    local code
+    code="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "@$WORK_DIR/auth-header" \
+        "$KC_URL/admin/realms/$REALM/users/$TEST_USER_ID" || true)"
+    if [[ "$code" == 204 ]]; then
+      echo "test-realm: deleted test user $TEST_USER_ID"
+    else
+      echo "test-realm: WARNING could not delete test user $TEST_USER_ID (HTTP $code)" >&2
+    fi
+  fi
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
 
 # read_password <value> <file> <name>: the value if set, else the file contents.
 read_password() {
@@ -144,6 +174,10 @@ check T9 super-dev.json 'has("org_id")' 'false'
 check T9 super-dev.json 'has("center_ids")' 'false'
 check T9 super-dev.json '[.aud] | flatten | index("clingrove-api") != null' 'true'
 
+# T12 tenant users never get the platform role.
+check T12 orgadmin-a.json '[.. | strings | select(. == "SUPER_USER")] | length' '0'
+check T12 doctor-a.json '[.. | strings | select(. == "SUPER_USER")] | length' '0'
+
 # --- clingrove-web (K6) ------------------------------------------------------------------
 
 # T4 no password login on clingrove-web.
@@ -153,19 +187,18 @@ printf '%s' "$DEV_PASSWORD" | curl -sS -o "$WORK_DIR/t4.json" \
     --data-urlencode "username=doctor.a@dev.local" \
     --data-urlencode "password@-" \
     "$OIDC/token" || die "T4 token request failed"
-unset DEV_PASSWORD
 check T4 t4.json '.error' '"unauthorized_client"'
 check T4 t4.json 'has("access_token")' 'false'
 
-# auth_request <name> <redirect_uri> [extra curl args]: status, Location and body of
-# the authorization endpoint (redirects are not followed). Accept-Language en: the realm
-# default locale is ar, and the error text is asserted in English.
+# auth_request <name> <client_id> <redirect_uri> [extra curl args]: status, Location and
+# body of the authorization endpoint (redirects are not followed). Accept-Language en: the
+# realm default locale is ar, and the error text is asserted in English.
 auth_request() {
-  local name="$1" redirect="$2"
-  shift 2
+  local name="$1" client="$2" redirect="$3"
+  shift 3
   curl -sS -G -o "$WORK_DIR/$name.body" -D "$WORK_DIR/$name.headers" -w '%{http_code}' \
     -H "Accept-Language: en" \
-    --data-urlencode "client_id=clingrove-web" \
+    --data-urlencode "client_id=$client" \
     --data-urlencode "response_type=code" \
     --data-urlencode "redirect_uri=$redirect" \
     --data-urlencode "scope=openid" \
@@ -178,34 +211,111 @@ CALLBACK="$CLINGROVE_WEB_BASE_URL/callback"
 # Any valid S256 challenge (43 base64url chars); the code is never exchanged.
 CHALLENGE="E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 
-# T5 PKCE required: no code_challenge -> error, no login form.
-auth_request t5 "$CALLBACK"
-t5_status="$(cat "$WORK_DIR/t5.status")"
-t5_location="$(header_location t5)"
-if has_login_form t5; then
-  fail "T5: login form shown without code_challenge (HTTP $t5_status)"
-elif [[ "$t5_status" == 302 && "$t5_location" == "$CALLBACK?"*"error=invalid_request"* ]]; then
-  pass "T5: no code_challenge -> redirect with error=invalid_request"
-elif [[ "$t5_status" == 400 ]] && grep -qi 'code_challenge\|pkce' "$WORK_DIR/t5.body"; then
-  pass "T5: no code_challenge -> HTTP 400 error page"
-else
-  fail "T5: expected an error for missing code_challenge, got HTTP $t5_status location '$t5_location'"
+# check_pkce_required <label> <client_id> <callback>: no code_challenge -> error, no login form.
+check_pkce_required() {
+  local label="$1" client="$2" callback="$3" name status location
+  name="${label,,}-pkce"
+  auth_request "$name" "$client" "$callback"
+  status="$(cat "$WORK_DIR/$name.status")"
+  location="$(header_location "$name")"
+  if has_login_form "$name"; then
+    fail "$label: $client login form shown without code_challenge (HTTP $status)"
+  elif [[ "$status" == 302 && "$location" == "$callback?"*"error=invalid_request"* ]]; then
+    pass "$label: $client no code_challenge -> redirect with error=invalid_request"
+  elif [[ "$status" == 400 ]] && grep -qi 'code_challenge\|pkce' "$WORK_DIR/$name.body"; then
+    pass "$label: $client no code_challenge -> HTTP 400 error page"
+  else
+    fail "$label: $client expected an error for missing code_challenge, got HTTP $status location '$location'"
+  fi
+}
+
+# check_bad_redirect <label> <client_id>: unknown redirect_uri -> error page, no login form.
+check_bad_redirect() {
+  local label="$1" client="$2" name status location
+  name="${label,,}-redirect"
+  auth_request "$name" "$client" "https://evil.example/cb" \
+    --data-urlencode "code_challenge=$CHALLENGE" \
+    --data-urlencode "code_challenge_method=S256"
+  status="$(cat "$WORK_DIR/$name.status")"
+  location="$(header_location "$name")"
+  if has_login_form "$name"; then
+    fail "$label: $client login form shown for redirect_uri https://evil.example/cb (HTTP $status)"
+  elif [[ "$location" == https://evil.example* ]]; then
+    fail "$label: $client redirected to https://evil.example"
+  elif grep -q 'Invalid parameter: redirect_uri' "$WORK_DIR/$name.body"; then
+    pass "$label: $client redirect_uri https://evil.example/cb -> \"Invalid parameter: redirect_uri\" (HTTP $status)"
+  else
+    fail "$label: $client expected \"Invalid parameter: redirect_uri\", got HTTP $status"
+  fi
+}
+
+# T5 PKCE required, T6 exact return addresses (clingrove-web).
+check_pkce_required T5 clingrove-web "$CALLBACK"
+check_bad_redirect T6 clingrove-web
+
+# --- clingrove-platform (CLG-116) --------------------------------------------------------
+
+PLATFORM_CALLBACK="$CLINGROVE_PLATFORM_BASE_URL/callback"
+
+# T10 same PKCE and redirect_uri rules on clingrove-platform.
+check_pkce_required T10 clingrove-platform "$PLATFORM_CALLBACK"
+check_bad_redirect T10 clingrove-platform
+
+# platform_login <name> <username>: start a PKCE login on clingrove-platform with a fresh
+# cookie jar, post the login form, and follow redirects that stay on Keycloak (never to
+# the app). Final page: $WORK_DIR/<name>.body, status <name>.status, Location <name>.location.
+platform_login() {
+  local name="$1" user="$2" jar="$WORK_DIR/$1.cookies" action status location
+  auth_request "$name-auth" clingrove-platform "$PLATFORM_CALLBACK" \
+    --data-urlencode "code_challenge=$CHALLENGE" \
+    --data-urlencode "code_challenge_method=S256" \
+    -c "$jar"
+  action="$({ grep -o '<form[^>]*id="kc-form-login"[^>]*>' "$WORK_DIR/$name-auth.body" || true; } |
+    grep -o 'action="[^"]*"' | head -1 | cut -d'"' -f2 | sed 's/&amp;/\&/g')"
+  if [[ -z "$action" ]]; then
+    fail "$name: no login form on clingrove-platform (HTTP $(cat "$WORK_DIR/$name-auth.status"))"
+    return 1
+  fi
+  status="$(printf '%s' "$DEV_PASSWORD" | curl -sS -o "$WORK_DIR/$name.body" -D "$WORK_DIR/$name.headers" \
+      -w '%{http_code}' -b "$jar" -c "$jar" -H "Accept-Language: en" \
+      --data-urlencode "username=$user" \
+      --data-urlencode "password@-" \
+      --data-urlencode "credentialId=" \
+      "$action")" || die "$name login POST failed"
+  for _ in 1 2 3 4 5; do
+    location="$(header_location "$name")"
+    [[ "$status" == 30? && "$location" == "$KC_URL"/* ]] || break
+    status="$(curl -sS -o "$WORK_DIR/$name.body" -D "$WORK_DIR/$name.headers" -w '%{http_code}' \
+        -b "$jar" -c "$jar" -H "Accept-Language: en" "$location")" || die "$name redirect failed"
+  done
+  printf '%s' "$status" >"$WORK_DIR/$name.status"
+  header_location "$name" >"$WORK_DIR/$name.location"
+}
+
+# T11 orgadmin.a (no SUPER_USER) -> access denied page, never a code for the app.
+if platform_login t11-orgadmin orgadmin.a@dev.local; then
+  t11_status="$(cat "$WORK_DIR/t11-orgadmin.status")"
+  t11_location="$(cat "$WORK_DIR/t11-orgadmin.location")"
+  if [[ "$t11_location" == "$CLINGROVE_PLATFORM_BASE_URL"*"code="* ]]; then
+    fail "T11: orgadmin.a got an authorization code for clingrove-platform"
+  elif grep -q 'Only Super Users can sign in to Clingrove Platform' "$WORK_DIR/t11-orgadmin.body"; then
+    pass "T11: orgadmin.a -> access denied page (HTTP $t11_status)"
+  else
+    fail "T11: orgadmin.a expected the access denied page, got HTTP $t11_status location '$t11_location'"
+  fi
 fi
 
-# T6 exact return addresses: unknown redirect_uri -> error page.
-auth_request t6 "https://evil.example/cb" \
-  --data-urlencode "code_challenge=$CHALLENGE" \
-  --data-urlencode "code_challenge_method=S256"
-t6_status="$(cat "$WORK_DIR/t6.status")"
-t6_location="$(header_location t6)"
-if has_login_form t6; then
-  fail "T6: login form shown for redirect_uri https://evil.example/cb (HTTP $t6_status)"
-elif [[ "$t6_location" == https://evil.example* ]]; then
-  fail "T6: redirected to https://evil.example"
-elif grep -q 'Invalid parameter: redirect_uri' "$WORK_DIR/t6.body"; then
-  pass "T6: redirect_uri https://evil.example/cb -> \"Invalid parameter: redirect_uri\" (HTTP $t6_status)"
-else
-  fail "T6: expected \"Invalid parameter: redirect_uri\", got HTTP $t6_status"
+# T11 super.dev (SUPER_USER, MFA_REQUIRED) -> OTP step (setup or code), not denied.
+if platform_login t11-super super.dev; then
+  t11_status="$(cat "$WORK_DIR/t11-super.status")"
+  t11_location="$(cat "$WORK_DIR/t11-super.location")"
+  if grep -q 'Only Super Users can sign in' "$WORK_DIR/t11-super.body"; then
+    fail "T11: super.dev was denied on clingrove-platform"
+  elif grep -qi 'kc-totp-settings\|kc-otp-login-form\|name="totp"\|name="otp"' "$WORK_DIR/t11-super.body"; then
+    pass "T11: super.dev -> OTP / required-action step (HTTP $t11_status)"
+  else
+    fail "T11: super.dev expected the OTP step, got HTTP $t11_status location '$t11_location'"
+  fi
 fi
 
 # --- Admin API ---------------------------------------------------------------------------
@@ -240,6 +350,100 @@ for role in ORG_ADMIN CENTER_ADMIN DOCTOR; do
 done
 api "" realm.json
 check T8 realm.json '.browserFlow' '"clingrove-browser"'
+
+# --- clingrove-tenant-admin (CLG-117) ----------------------------------------------------
+
+# Client authentication as an HTTP Basic header in a mode-600 file (curl -H @file, like
+# the admin token), so the secret never appears in argv and stdin stays free for the user
+# password in T14.
+TA_SECRET="$(read_password "${KC_TENANT_ADMIN_CLIENT_SECRET:-}" "$KC_TENANT_ADMIN_CLIENT_SECRET_FILE" KC_TENANT_ADMIN_CLIENT_SECRET)"
+[[ -n "$TA_SECRET" ]] || die "KC_TENANT_ADMIN_CLIENT_SECRET is empty"
+TA_BASIC_HEADER="$WORK_DIR/ta-basic-header"
+(umask 077 && printf 'Authorization: Basic %s\n' \
+  "$(printf '%s' "clingrove-tenant-admin:$TA_SECRET" | base64 | tr -d '\r\n')" >"$TA_BASIC_HEADER")
+unset TA_SECRET
+
+# Fallback detection: with admin permissions v2 the service account holds no
+# realm-management roles. If it does (CLG-117 fallback), SUPER_USER mapping is a known gap.
+api "/clients?clientId=clingrove-tenant-admin" ta-client.json
+TA_CLIENT_UUID="$(jq -r '.[0].id // empty' "$WORK_DIR/ta-client.json" | tr -d '\r')"
+[[ -n "$TA_CLIENT_UUID" ]] || die "client clingrove-tenant-admin not found"
+api "/clients/$TA_CLIENT_UUID/service-account-user" ta-sa-user.json
+api "/users/$(jq -r '.id' "$WORK_DIR/ta-sa-user.json" | tr -d '\r')/role-mappings" ta-sa-roles.json
+TA_FALLBACK="$(jq -r '(.clientMappings["realm-management"].mappings // []) | length > 0' "$WORK_DIR/ta-sa-roles.json" | tr -d '\r')"
+if [[ "$TA_FALLBACK" == true ]]; then
+  echo "test-realm: WARNING clingrove-tenant-admin holds realm-management roles (CLG-117 fallback path)" >&2
+fi
+
+# Role representations, read with the admin token; the service account only maps them.
+api /roles/DOCTOR role-doctor.json
+api /roles/SUPER_USER role-super-user.json
+
+# T13 client-credentials token.
+status="$(curl -sS -o "$WORK_DIR/ta-token.json" -w '%{http_code}' -H "@$TA_BASIC_HEADER" \
+    --data-urlencode "grant_type=client_credentials" \
+    "$OIDC/token")" || die "T13 client-credentials request failed"
+[[ "$status" == 200 ]] ||
+  die "T13 client-credentials token returned HTTP $status: $(jq -r '"\(.error // "") \(.error_description // "")"' "$WORK_DIR/ta-token.json" 2>/dev/null)"
+TA_AUTH_HEADER="$WORK_DIR/ta-auth-header"
+(umask 077 && jq -r '.access_token // empty' "$WORK_DIR/ta-token.json" | tr -d '\r' >"$WORK_DIR/ta.jwt")
+rm -f "$WORK_DIR/ta-token.json"
+[[ -s "$WORK_DIR/ta.jwt" ]] || die "T13 no access_token for clingrove-tenant-admin"
+(umask 077 && printf 'Authorization: Bearer %s\n' "$(cat "$WORK_DIR/ta.jwt")" >"$TA_AUTH_HEADER")
+jwt_payload "$WORK_DIR/ta.jwt" "$WORK_DIR/ta.json"
+rm -f "$WORK_DIR/ta.jwt"
+
+# ta_call <METHOD> <path> [json]: HTTP status of an Admin API call with the
+# service-account token; response headers in $WORK_DIR/ta-call.headers.
+ta_call() {
+  local args=(-sS -o /dev/null -D "$WORK_DIR/ta-call.headers" -w '%{http_code}' -X "$1" -H "@$TA_AUTH_HEADER")
+  if [[ $# -ge 3 ]]; then args+=(-H 'Content-Type: application/json' --data-binary "$3"); fi
+  curl "${args[@]}" "$KC_URL/admin/realms/$REALM$2" || echo "000"
+}
+# expect_status <label> <what> <expected> <actual>
+expect_status() {
+  if [[ "$4" == "$3" ]]; then pass "$1: $2 -> $4"; else fail "$1: $2: expected HTTP $3, got $4"; fi
+}
+
+TEST_EMAIL="e5.test.$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')@clingrove.local"
+status="$(ta_call POST /users "$(jq -nc --arg e "$TEST_EMAIL" \
+  '{username: $e, email: $e, emailVerified: true, firstName: "E5", lastName: "Test", enabled: true}')")"
+expect_status T13 "create user $TEST_EMAIL" 201 "$status"
+TEST_USER_ID="$({ grep -i '^location:' "$WORK_DIR/ta-call.headers" || true; } | head -1 | tr -d '\r' | sed -n 's#.*/users/##p')"
+if [[ -z "$TEST_USER_ID" ]]; then
+  # No Location: look the user up anyway, so the trap deletes it if it exists.
+  curl -sS -G -H "@$AUTH_HEADER" --data-urlencode "username=$TEST_EMAIL" --data-urlencode "exact=true" \
+    "$KC_URL/admin/realms/$REALM/users" >"$WORK_DIR/test-user.json" 2>/dev/null || true
+  TEST_USER_ID="$(jq -r '.[0].id // empty' "$WORK_DIR/test-user.json" 2>/dev/null | tr -d '\r' || true)"
+fi
+
+if [[ -n "$TEST_USER_ID" ]]; then
+  status="$(ta_call POST "/users/$TEST_USER_ID/role-mappings/realm" "$(jq -c '[{id, name}]' "$WORK_DIR/role-doctor.json")")"
+  expect_status T13 "map realm role DOCTOR" 204 "$status"
+  status="$(ta_call POST "/users/$TEST_USER_ID/role-mappings/realm" "$(jq -c '[{id, name}]' "$WORK_DIR/role-super-user.json")")"
+  if [[ "$status" == 403 ]]; then
+    pass "T13: map realm role SUPER_USER -> 403"
+  elif [[ "$TA_FALLBACK" == true ]]; then
+    log "KNOWN GAP (fallback) T13: map realm role SUPER_USER -> $status (403 needs admin permissions v2)"
+    echo "test-realm: WARNING the tenant-admin service account can grant SUPER_USER (CLG-117 fallback)" >&2
+  else
+    fail "T13: map realm role SUPER_USER: expected HTTP 403, got $status"
+  fi
+else
+  fail "T13: no test user id; role mapping checks skipped"
+fi
+expect_status T13 "GET /admin/realms/$REALM" 403 "$(ta_call GET "")"
+
+# T14 no tenant claim on the service-account token; no password grant on the client.
+check T14 ta.json 'has("org_id")' 'false'
+printf '%s' "$DEV_PASSWORD" | curl -sS -o "$WORK_DIR/t14.json" -H "@$TA_BASIC_HEADER" \
+    --data-urlencode "grant_type=password" \
+    --data-urlencode "username=orgadmin.a@dev.local" \
+    --data-urlencode "password@-" \
+    "$OIDC/token" || die "T14 token request failed"
+unset DEV_PASSWORD
+check T14 t14.json 'has("access_token")' 'false'
+check T14 t14.json '.error' '"unauthorized_client"'
 
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"
 log "PASS all realm tests"

@@ -50,6 +50,8 @@ jobs:
       KC_SMTP_HOST: mailpit
       KC_SMTP_PORT: "1025"
       KC_SMTP_FROM: no-reply@clingrove.local
+      # Dev platform app address: config-cli (ci/compose.yml) and test-realm.sh (T10, T11).
+      CLINGROVE_PLATFORM_BASE_URL: http://127.0.0.1:8090
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Generate passwords
