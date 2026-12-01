@@ -5,7 +5,10 @@
 #
 #   KC_ADMIN_PASSWORD     bootstrap admin password (user kcadmin)
 #   KC_DEV_USER_PASSWORD  password of the realm/dev seed users
-#   KC_TENANT_ADMIN_CLIENT_SECRET  secret of the clingrove-tenant-admin client (CLG-117)
+#   KC_TENANT_ADMIN_CLIENT_SECRET  secret of the clingrove-tenant-admin client (CLG-117);
+#                                  scripts/test-realm.sh reads the same env (T13, T14)
+#   CLINGROVE_PLATFORM_BASE_URL    clingrove-platform app address (default
+#                                  http://127.0.0.1:8090); test-realm.sh uses it for T10/T11
 #
 # Usage (repo root):
 #   docker compose -f ci/compose.yml up -d --wait keycloak
@@ -63,7 +66,7 @@ services:
       KC_TENANT_ADMIN_CLIENT_SECRET: ${KC_TENANT_ADMIN_CLIENT_SECRET:?set KC_TENANT_ADMIN_CLIENT_SECRET}
       CLINGROVE_WEB_BASE_URL: http://127.0.0.1:8080
       # Platform app address (clingrove-platform, CLG-116), same as clingrove-infra in dev.
-      CLINGROVE_PLATFORM_BASE_URL: http://127.0.0.1:8090
+      CLINGROVE_PLATFORM_BASE_URL: ${CLINGROVE_PLATFORM_BASE_URL:-http://127.0.0.1:8090}
       # Same SMTP values as clingrove-infra (Mailpit); nothing sends mail in CI.
       KC_SMTP_HOST: mailpit
       KC_SMTP_PORT: "1025"
