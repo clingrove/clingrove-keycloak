@@ -41,3 +41,31 @@ clients:
       - email
       - web-origins
     optionalClientScopes: []
+  # tenant-admin backend (LLD-TA-01 §11.1, §11.2): confidential client, service account
+  # only (no browser, implicit or password logins). Secret only from env
+  # KC_TENANT_ADMIN_CLIENT_SECRET (clingrove-infra Docker secret), never in Git.
+  # Least privilege: no realm-management roles. Its Admin API rights come from admin
+  # permissions v2 (00-realm.yaml adminPermissionsEnabled), applied by
+  # scripts/apply-admin-permissions.sh after config-cli: Users view + manage + map-roles,
+  # and map-role on ORG_ADMIN and DOCTOR only (never SUPER_USER, clients, realm or flows).
+  - clientId: clingrove-tenant-admin
+    name: Clingrove tenant admin (service account)
+    protocol: openid-connect
+    enabled: true
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    secret: "$(env:KC_TENANT_ADMIN_CLIENT_SECRET)"
+    serviceAccountsEnabled: true
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    redirectUris: []
+    webOrigins: []
+    # kc-admin-api (built in since Keycloak 26.8.2) adds the Admin API audience; without it
+    # the Admin API answers 401 "Expected audience not available in the token".
+    defaultClientScopes:
+      - kc-admin-api
+      - basic
+    optionalClientScopes: []

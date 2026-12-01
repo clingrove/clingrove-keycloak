@@ -5,10 +5,12 @@
 #
 #   KC_ADMIN_PASSWORD     bootstrap admin password (user kcadmin)
 #   KC_DEV_USER_PASSWORD  password of the realm/dev seed users
+#   KC_TENANT_ADMIN_CLIENT_SECRET  secret of the clingrove-tenant-admin client (CLG-117)
 #
 # Usage (repo root):
 #   docker compose -f ci/compose.yml up -d --wait keycloak
 #   docker compose -f ci/compose.yml run --rm keycloak-config
+#   bash scripts/apply-admin-permissions.sh
 #   make test
 #   docker compose -f ci/compose.yml down -v
 name: clingrove-keycloak-ci
@@ -58,6 +60,7 @@ services:
       # list, and with full management it would delete the base clients (spike CLG-87 Q3).
       IMPORT_MANAGED_CLIENT: no-delete
       KC_DEV_USER_PASSWORD: ${KC_DEV_USER_PASSWORD:?set KC_DEV_USER_PASSWORD}
+      KC_TENANT_ADMIN_CLIENT_SECRET: ${KC_TENANT_ADMIN_CLIENT_SECRET:?set KC_TENANT_ADMIN_CLIENT_SECRET}
       CLINGROVE_WEB_BASE_URL: http://127.0.0.1:8080
       # Platform app address (clingrove-platform, CLG-116), same as clingrove-infra in dev.
       CLINGROVE_PLATFORM_BASE_URL: http://127.0.0.1:8090
