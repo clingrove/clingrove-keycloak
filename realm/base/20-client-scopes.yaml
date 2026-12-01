@@ -78,3 +78,13 @@ clientScopes:
           id.token.claim: "false"
           userinfo.token.claim: "false"
           introspection.token.claim: "true"
+  # Scope-mapping holder for the platform role SUPER_USER (LLD-TA-01 §11.1). No mappers:
+  # it only adds SUPER_USER to the client's role scope, so the "roles" mapper of
+  # clingrove-api emits it. Attach as a default scope only to platform clients, never to
+  # clingrove-web. Its scope mapping is in 30-roles.yaml.
+  - name: clingrove-platform-roles
+    description: "Lets the platform role SUPER_USER into the flat roles claim"
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"

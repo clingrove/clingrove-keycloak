@@ -25,6 +25,7 @@ clients:
     fullScopeAllowed: false
     defaultClientScopes:
       - clingrove-api
+      - clingrove-platform-roles
       - basic
       - profile
       - email
@@ -248,3 +249,16 @@ users:
     attributes:
       org_id: ["9a2e5d7c-1f3b-4c8e-a6d2-7b9f0e3c5a18"]
       center_ids: ["d27a9c40-6b1e-4d83-9f5a-3e8c7b2d1a96"]
+  # Platform staff (D-20): SUPER_USER, no org_id, no center_ids. Dev only; production Super
+  # Users are created by hand.
+  - username: super.dev
+    email: super.dev@clingrove.local
+    emailVerified: true
+    enabled: true
+    firstName: Super
+    lastName: Dev
+    credentials:
+      - type: password
+        value: "$(env:KC_DEV_USER_PASSWORD)"
+        temporary: false
+    realmRoles: [SUPER_USER]
