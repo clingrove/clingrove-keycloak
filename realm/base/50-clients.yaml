@@ -1,0 +1,43 @@
+realm: clingrove
+
+# Clients that bind their own login flow. Applied after 40-flows.yaml: config-cli applies
+# each file on its own in name order, and authenticationFlowBindingOverrides needs the flow
+# to exist. Clients that 30-roles.yaml depends on stay in 25-clients.yaml.
+clients:
+  # Platform app for Super Users (LLD-TA-01 §10.1, §11.1): public client, Authorization
+  # Code + PKCE S256, exact return addresses from CLINGROVE_PLATFORM_BASE_URL (set by
+  # clingrove-infra). Same default scopes as clingrove-web (aud clingrove-api, flat roles
+  # claim) plus clingrove-platform-roles, which lets SUPER_USER into the roles claim.
+  # clingrove-web never gets that scope. Login runs clingrove-platform-browser, which
+  # denies every user without SUPER_USER. Short session (ASSUMPTION): idle 15 min, max 8 h.
+  - clientId: clingrove-platform
+    name: Clingrove Platform
+    protocol: openid-connect
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    frontchannelLogout: true
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      post.logout.redirect.uris: "$(env:CLINGROVE_PLATFORM_BASE_URL)/*"
+      client.session.idle.timeout: "900"
+      client.session.max.lifespan: "28800"
+    redirectUris:
+      - "$(env:CLINGROVE_PLATFORM_BASE_URL)/*"
+    webOrigins:
+      - "$(env:CLINGROVE_PLATFORM_BASE_URL)"
+    authenticationFlowBindingOverrides:
+      browser: clingrove-platform-browser
+    defaultClientScopes:
+      - clingrove-api
+      - clingrove-platform-roles
+      - basic
+      - acr
+      - profile
+      - email
+      - web-origins
+    optionalClientScopes: []

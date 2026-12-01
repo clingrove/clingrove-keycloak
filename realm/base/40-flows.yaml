@@ -110,6 +110,126 @@ authenticationFlows:
         authenticatorFlow: false
         userSetupAllowed: false
 
+  # Platform login (LLD-TA-01 §11.1), bound only to clingrove-platform (50-clients.yaml);
+  # the realm browser flow stays clingrove-browser. Same steps as clingrove-browser (own
+  # copies: a subflow has one parent), wrapped in a REQUIRED subflow so that a user known
+  # from the SSO cookie is checked too. Then users without SUPER_USER are denied.
+  - alias: clingrove-platform-browser
+    description: "Platform login: clingrove-browser steps, then deny users without SUPER_USER"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - flowAlias: clingrove-platform-login
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: true
+        userSetupAllowed: false
+      - flowAlias: clingrove-platform-super-user
+        requirement: CONDITIONAL
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+
+  - alias: clingrove-platform-login
+    description: "Cookie, or username/password plus OTP (as clingrove-browser)"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-cookie
+        requirement: ALTERNATIVE
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - flowAlias: clingrove-platform-forms
+        requirement: ALTERNATIVE
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+
+  - alias: clingrove-platform-forms
+    description: "Username/password, then OTP when required or configured"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-username-password-form
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - flowAlias: clingrove-platform-mfa-required
+        requirement: CONDITIONAL
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+      - flowAlias: clingrove-platform-mfa-optional
+        requirement: CONDITIONAL
+        priority: 30
+        authenticatorFlow: true
+        userSetupAllowed: false
+
+  - alias: clingrove-platform-mfa-required
+    description: "OTP for users with MFA_REQUIRED; forces TOTP setup if missing"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: clingrove-platform-mfa-required-role
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: auth-otp-form
+        requirement: REQUIRED
+        priority: 20
+        authenticatorFlow: false
+        userSetupAllowed: false
+
+  - alias: clingrove-platform-mfa-optional
+    description: "OTP for users without MFA_REQUIRED who configured TOTP"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: clingrove-platform-mfa-optional-role
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: conditional-user-configured
+        requirement: REQUIRED
+        priority: 20
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: auth-otp-form
+        requirement: REQUIRED
+        priority: 30
+        authenticatorFlow: false
+        userSetupAllowed: false
+
+  - alias: clingrove-platform-super-user
+    description: "Deny access to users without SUPER_USER"
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: clingrove-platform-super-user-role
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: deny-access-authenticator
+        authenticatorConfig: clingrove-platform-deny
+        requirement: REQUIRED
+        priority: 20
+        authenticatorFlow: false
+        userSetupAllowed: false
+
 authenticatorConfig:
   - alias: clingrove-mfa-required-role
     config:
@@ -119,3 +239,18 @@ authenticatorConfig:
     config:
       condUserRole: clingrove-mfa.MFA_REQUIRED
       negate: "true"
+  - alias: clingrove-platform-mfa-required-role
+    config:
+      condUserRole: clingrove-mfa.MFA_REQUIRED
+      negate: "false"
+  - alias: clingrove-platform-mfa-optional-role
+    config:
+      condUserRole: clingrove-mfa.MFA_REQUIRED
+      negate: "true"
+  - alias: clingrove-platform-super-user-role
+    config:
+      condUserRole: SUPER_USER
+      negate: "true"
+  - alias: clingrove-platform-deny
+    config:
+      denyErrorMessage: "Only Super Users can sign in to Clingrove Platform."
