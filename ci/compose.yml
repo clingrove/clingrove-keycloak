@@ -59,6 +59,8 @@ services:
       IMPORT_MANAGED_CLIENT: no-delete
       KC_DEV_USER_PASSWORD: ${KC_DEV_USER_PASSWORD:?set KC_DEV_USER_PASSWORD}
       CLINGROVE_WEB_BASE_URL: http://127.0.0.1:8080
+      # Platform app address (clingrove-platform, CLG-116), same as clingrove-infra in dev.
+      CLINGROVE_PLATFORM_BASE_URL: http://127.0.0.1:8090
       # Same SMTP values as clingrove-infra (Mailpit); nothing sends mail in CI.
       KC_SMTP_HOST: mailpit
       KC_SMTP_PORT: "1025"
