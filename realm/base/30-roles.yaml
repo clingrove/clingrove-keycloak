@@ -34,6 +34,15 @@ roles:
       description: "Billing clerk"
     - name: LAB
       description: "Laboratory staff"
+    # Platform role (D-20, LLD-TA-01 §2): Clingrove staff, not tenant users. No org_id, no
+    # center_ids. Not scope-mapped to clingrove-api (so never in clingrove-web tokens); it
+    # reaches the "roles" claim only through the clingrove-platform-roles scope below.
+    - name: SUPER_USER
+      description: "Clingrove platform staff: create organizations (D-20)"
+      composite: true
+      composites:
+        client:
+          clingrove-mfa: [MFA_REQUIRED]
   client:
     # Helper role (K5): marks users who must pass MFA at login. A client role of
     # clingrove-mfa (25-clients.yaml), not a realm role: scope mappings expand composites,
@@ -56,3 +65,9 @@ scopeMappings:
       - RECEPTIONIST
       - BILLING_CLERK
       - LAB
+  # SUPER_USER only for clients that add clingrove-platform-roles as a default scope
+  # (the dev CLI, later clingrove-platform). The "roles" mapper of clingrove-api writes every
+  # realm role in the client's scope, so these clients get SUPER_USER in the flat claim too.
+  - clientScope: clingrove-platform-roles
+    roles:
+      - SUPER_USER

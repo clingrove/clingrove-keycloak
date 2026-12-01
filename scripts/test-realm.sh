@@ -12,6 +12,7 @@
 #   T6 auth request with an unknown redirect_uri is refused (Invalid parameter: redirect_uri)
 #   T7 user profile: org_id and center_ids editable by admin only
 #   T8 ORG_ADMIN, CENTER_ADMIN, DOCTOR include MFA_REQUIRED; browserFlow clingrove-browser
+#   T9 super.dev token: roles ["SUPER_USER"], no org_id, no center_ids, aud clingrove-api
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)
@@ -118,6 +119,7 @@ dev_token() {
 dev_token doctor.a@dev.local doctor-a
 dev_token orgadmin.a@dev.local orgadmin-a
 dev_token doctor.b@dev.local doctor-b
+dev_token super.dev super-dev
 
 # T1 doctor.a: full token contract.
 check T1 doctor-a.json '.iss' "\"$KC_ISSUER\""
@@ -135,6 +137,12 @@ check T2 orgadmin-a.json 'has("center_ids")' 'false'
 
 # T3 doctor.b: other tenant.
 check T3 doctor-b.json '.org_id' "\"$ORG_B\""
+
+# T9 super.dev: platform role (D-20), no tenant claims.
+check T9 super-dev.json '.roles' '["SUPER_USER"]'
+check T9 super-dev.json 'has("org_id")' 'false'
+check T9 super-dev.json 'has("center_ids")' 'false'
+check T9 super-dev.json '[.aud] | flatten | index("clingrove-api") != null' 'true'
 
 # --- clingrove-web (K6) ------------------------------------------------------------------
 
