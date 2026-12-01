@@ -58,18 +58,23 @@ jobs:
         run: |
           admin="$(openssl rand -hex 24)"
           dev="Dev-$(openssl rand -hex 16)"
+          ta="$(openssl rand -hex 32)"
           echo "::add-mask::$admin"
           echo "::add-mask::$dev"
+          echo "::add-mask::$ta"
           {
             echo "KC_ADMIN_PASSWORD=$admin"
             echo "CLINGROVE_KC_ADMIN_PASSWORD=$admin"
             echo "KC_DEV_USER_PASSWORD=$dev"
+            echo "KC_TENANT_ADMIN_CLIENT_SECRET=$ta"
           } >> "$GITHUB_ENV"
       - name: Start Keycloak
         run: $COMPOSE up -d --wait keycloak
       - name: Apply realm/base + realm/dev (config-cli)
         # Blocks until config-cli exits; its exit code fails the step.
         run: $COMPOSE run --rm keycloak-config
+      - name: Apply admin permissions v2 (tenant-admin service account)
+        run: bash scripts/apply-admin-permissions.sh
       - name: make test
         run: make test
       - name: Keycloak logs on failure

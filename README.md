@@ -81,6 +81,40 @@ Keycloak image. Findings and required settings: [docs/spike-config-cli.md](docs/
 In dev, config-cli imports `realm/base/` then `realm/dev/`; elsewhere only `realm/base/`.
 See the `clingrove-infra` README for the exact make target and env variables.
 
+After config-cli, run `scripts/apply-admin-permissions.sh` (idempotent; `make kc-apply` in
+`clingrove-infra` and the CI `realm-tests` job call it). See the next section.
+
+## tenant-admin service account (CLG-117)
+
+`clingrove-tenant-admin` (`realm/base/50-clients.yaml`, LLD-TA-01 §11.1, §11.2) is a
+confidential client with only the service account turned on (no browser, implicit or
+password logins). Its secret comes only from `KC_TENANT_ADMIN_CLIENT_SECRET` (a Docker secret
+in `clingrove-infra`), never from Git.
+
+Least privilege uses **admin permissions v2** (Keycloak 26.2+; `adminPermissionsEnabled` in
+`00-realm.yaml`). The service-account user has no `realm-management` roles. Its rights come
+from three entries in the `admin-permissions` client, written by
+`scripts/apply-admin-permissions.sh`:
+
+| Name | Kind | Grants |
+|---|---|---|
+| `clingrove-tenant-admin-sa` | user policy | the service-account user only |
+| `clingrove-tenant-admin-users` | Users permission | `view`, `manage`, `map-roles` on all users |
+| `clingrove-tenant-admin-map-roles` | Roles permission | `map-role` on `ORG_ADMIN` and `DOCTOR` only |
+
+To map a role, Keycloak needs `map-roles` on the user **and** `map-role` on the role, so only
+ORG_ADMIN and DOCTOR can be mapped. SUPER_USER, the other realm roles, clients, realm
+settings and flows are refused (403). keycloak-config-cli cannot write these entries: the
+`admin-permissions` client rejects its resource-server import, and role permissions are
+keyed by role id, which differs per realm. Tenant scoping (which users belong to which
+organization) is still enforced by tenant-admin in code.
+
+The client also has the built-in `kc-admin-api` default scope. Since Keycloak 26.8.2 the
+Admin API accepts only tokens with the Admin API audience, and that scope adds it. Without
+it every call returns 401. The service account cannot read `GET /roles/{name}` (403); it
+reads role representations from `GET /users/{id}/role-mappings/realm/available`, which
+lists only the roles it can map (ORG_ADMIN, DOCTOR).
+
 ## Checks
 
 ```sh
@@ -105,8 +139,10 @@ Locally:
 
 ```sh
 export KC_ADMIN_PASSWORD=... KC_DEV_USER_PASSWORD=... CLINGROVE_KC_ADMIN_PASSWORD=...
+export KC_TENANT_ADMIN_CLIENT_SECRET=...
 docker compose -f ci/compose.yml up -d --wait keycloak
 docker compose -f ci/compose.yml run --rm keycloak-config
+bash scripts/apply-admin-permissions.sh
 KC_SMTP_HOST=mailpit KC_SMTP_PORT=1025 KC_SMTP_FROM=no-reply@clingrove.local make test
 docker compose -f ci/compose.yml down -v
 ```

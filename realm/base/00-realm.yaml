@@ -3,6 +3,12 @@ enabled: true
 displayName: Clingrove
 sslRequired: external
 
+# Admin permissions v2 (Keycloak 26.2+, LLD-TA-01 §11.2): fine-grained Admin API rights
+# for the clingrove-tenant-admin service account. Keycloak creates the admin-permissions
+# client; scripts/apply-admin-permissions.sh writes the permissions (config-cli cannot:
+# role permissions are keyed by role id and that client has no resource-server import).
+adminPermissionsEnabled: true
+
 # Tokens and sessions (K7): access token 5 min, idle session 30 min, max session 10 h.
 accessTokenLifespan: 300
 ssoSessionIdleTimeout: 1800
