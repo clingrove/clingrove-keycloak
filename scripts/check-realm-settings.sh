@@ -7,7 +7,8 @@
 #   CLINGROVE_KC_ADMIN_USER          admin user (default kcadmin)
 #   CLINGROVE_KC_ADMIN_PASSWORD      admin password, or
 #   CLINGROVE_KC_ADMIN_PASSWORD_FILE file holding it (default ../clingrove-infra/secrets/kc_admin)
-#   KC_SMTP_HOST/PORT/FROM expected SMTP values (default: the fallbacks in 00-realm.yaml)
+#   KC_SMTP_HOST/PORT/FROM/FROM_NAME/STARTTLS/AUTH/USER  expected SMTP values (default: the
+#                          dev values, see README "Realm email"; the password is not read back)
 #
 # The password goes to curl on stdin and the token through a mode-600 header file, so
 # neither appears in argv or output.
@@ -94,11 +95,13 @@ check '.rememberMe' 'false'
 check '.loginWithEmailAllowed' 'true'
 check '.duplicateEmailsAllowed' 'false'
 check '.sslRequired' '"external"'
-check '.smtpServer.host' "\"${KC_SMTP_HOST:-localhost}\""
-check '.smtpServer.port' "\"${KC_SMTP_PORT:-25}\""
-check '.smtpServer.from' "\"${KC_SMTP_FROM:-no-reply@localhost}\""
-check '.smtpServer.auth' '"false"'
-check '.smtpServer.starttls' '"false"'
+check '.smtpServer.host' "\"${KC_SMTP_HOST:-mailpit}\""
+check '.smtpServer.port' "\"${KC_SMTP_PORT:-1025}\""
+check '.smtpServer.from' "\"${KC_SMTP_FROM:-no-reply@clingrove.local}\""
+check '.smtpServer.fromDisplayName' "\"${KC_SMTP_FROM_NAME:-Clingrove}\""
+check '.smtpServer.starttls' "\"${KC_SMTP_STARTTLS:-false}\""
+check '.smtpServer.auth' "\"${KC_SMTP_AUTH:-false}\""
+check '.smtpServer.user // ""' "\"${KC_SMTP_USER:-}\""
 check '.eventsEnabled' 'true'
 check '.eventsExpiration' '7776000'
 check '.adminEventsEnabled' 'true'

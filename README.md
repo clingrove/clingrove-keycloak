@@ -16,7 +16,7 @@ realm/
 docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
 scripts/         check-*.sh: assert the live realm (settings, user profile, roles, MFA flow; make test)
                  test-realm.sh: end-to-end token, clingrove-web and admin-only checks (make test)
-ci/compose.yml   Keycloak + config-cli (realm/base + realm/dev) for the CI realm-tests job
+ci/compose.yml   Keycloak + Mailpit + config-cli (realm/base + realm/dev) for the CI realm-tests job
                  check-no-dev-in-base.sh: realm/base/ has no dev content (make lint, CI)
 .github/workflows/ci.yml   yamllint + gitleaks + realm-tests on every PR and push to main
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
@@ -84,6 +84,28 @@ See the `clingrove-infra` README for the exact make target and env variables.
 After config-cli, run `scripts/apply-admin-permissions.sh` (idempotent; `make kc-apply` in
 `clingrove-infra` and the CI `realm-tests` job call it). See the next section.
 
+## Realm email (CLG-124)
+
+`smtpServer` in `realm/base/00-realm.yaml` takes every value from env, with no fallbacks, so
+environments differ only by env and the SMTP password is never in Git. config-cli stops if a
+variable other than `KC_SMTP_USER` / `KC_SMTP_PASSWORD` (which may be empty) is missing.
+
+| Env | smtpServer field | Dev value (Mailpit) |
+|---|---|---|
+| `KC_SMTP_HOST` | `host` | `mailpit` |
+| `KC_SMTP_PORT` | `port` | `1025` |
+| `KC_SMTP_FROM` | `from` | `no-reply@clingrove.local` |
+| `KC_SMTP_FROM_NAME` | `fromDisplayName` | `Clingrove` |
+| `KC_SMTP_STARTTLS` | `starttls` | `false` |
+| `KC_SMTP_AUTH` | `auth` | `false` |
+| `KC_SMTP_USER` | `user` | unset (empty) |
+| `KC_SMTP_PASSWORD` | `password` | unset (empty); elsewhere a secret, never in Git |
+
+`clingrove-infra` sets these for its `keycloak-config` service; `ci/compose.yml` sets the
+same dev values and runs Mailpit. Mailpit accepts every message and shows it at
+<http://127.0.0.1:8025>. `test-realm.sh` T15 sends `execute-actions-email` to
+`doctor.a@dev.local` and checks Mailpit receives it.
+
 ## tenant-admin service account (CLG-117)
 
 `clingrove-tenant-admin` (`realm/base/50-clients.yaml`, LLD-TA-01 §11.1, §11.2) is a
@@ -127,10 +149,12 @@ make test    # every scripts/check-*.sh, then scripts/test-realm.sh (stack must 
 `scripts/test-realm.sh` gets tokens from `clingrove-dev-cli` (`KC_DEV_USER_PASSWORD`) and
 checks the token contract (T1-T3), that `clingrove-web` refuses password login, missing PKCE
 and unknown return addresses (T4-T6), and via the admin API that `org_id` / `center_ids` are
-admin-only and the MFA composites and browser flow are set (T7-T8). Each check prints PASS/FAIL.
+admin-only and the MFA composites and browser flow are set (T7-T8). T15 sends a realm email
+to `doctor.a@dev.local` and finds it in Mailpit (`MAILPIT_URL`, default
+`http://127.0.0.1:8025`); messages to that address are deleted before and after. Each check
+prints PASS/FAIL.
 
-Against the infra stack, `check-realm-settings.sh` needs the infra SMTP values:
-`KC_SMTP_HOST=mailpit KC_SMTP_PORT=1025 KC_SMTP_FROM=no-reply@clingrove.local make test`.
+`check-realm-settings.sh` expects the dev SMTP values (table above) unless `KC_SMTP_*` is set.
 
 CI runs `make lint` (yamllint and the dev-content guard) and gitleaks (full history) on every
 pull request and push to `main`. The `realm-tests` job starts `ci/compose.yml` with random
@@ -140,10 +164,10 @@ Locally:
 ```sh
 export KC_ADMIN_PASSWORD=... KC_DEV_USER_PASSWORD=... CLINGROVE_KC_ADMIN_PASSWORD=...
 export KC_TENANT_ADMIN_CLIENT_SECRET=...
-docker compose -f ci/compose.yml up -d --wait keycloak
+docker compose -f ci/compose.yml up -d --wait keycloak mailpit
 docker compose -f ci/compose.yml run --rm keycloak-config
 bash scripts/apply-admin-permissions.sh
-KC_SMTP_HOST=mailpit KC_SMTP_PORT=1025 KC_SMTP_FROM=no-reply@clingrove.local make test
+make test
 docker compose -f ci/compose.yml down -v
 ```
 
