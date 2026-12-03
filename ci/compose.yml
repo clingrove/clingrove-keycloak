@@ -1,5 +1,5 @@
-# CI stack for make test (CLG-96): Keycloak plus one keycloak-config-cli run that applies
-# realm/base then realm/dev. Same Keycloak tag, hostname and config-cli settings as
+# CI stack for make test (CLG-96): Keycloak, Mailpit (CLG-124) and one keycloak-config-cli
+# run that applies realm/base then realm/dev. Same Keycloak tag, hostname and config-cli settings as
 # clingrove-infra/compose.yml, but no postgres (start-dev uses its built-in dev database)
 # and no Docker secrets: the passwords come from env set by the CI job.
 #
@@ -9,9 +9,11 @@
 #                                  scripts/test-realm.sh reads the same env (T13, T14)
 #   CLINGROVE_PLATFORM_BASE_URL    clingrove-platform app address (default
 #                                  http://127.0.0.1:8090); test-realm.sh uses it for T10/T11
+#   CI_MAILPIT_PORT                host port of the Mailpit API (default 8025, the same as
+#                                  clingrove-infra); test-realm.sh T15 reads MAILPIT_URL
 #
 # Usage (repo root):
-#   docker compose -f ci/compose.yml up -d --wait keycloak
+#   docker compose -f ci/compose.yml up -d --wait keycloak mailpit
 #   docker compose -f ci/compose.yml run --rm keycloak-config
 #   bash scripts/apply-admin-permissions.sh
 #   make test
@@ -67,10 +69,14 @@ services:
       CLINGROVE_WEB_BASE_URL: http://127.0.0.1:8080
       # Platform app address (clingrove-platform, CLG-116), same as clingrove-infra in dev.
       CLINGROVE_PLATFORM_BASE_URL: ${CLINGROVE_PLATFORM_BASE_URL:-http://127.0.0.1:8090}
-      # Same SMTP values as clingrove-infra (Mailpit); nothing sends mail in CI.
+      # Realm SMTP (CLG-124): the dev values, same as clingrove-infra (Mailpit, no auth, no
+      # TLS). User and password stay unset (empty). test-realm.sh T15 sends a mail through it.
       KC_SMTP_HOST: mailpit
       KC_SMTP_PORT: "1025"
       KC_SMTP_FROM: no-reply@clingrove.local
+      KC_SMTP_FROM_NAME: Clingrove
+      KC_SMTP_STARTTLS: "false"
+      KC_SMTP_AUTH: "false"
       TZ: UTC
     entrypoint: ["java", "-Dpolyglot.engine.userResourceCache=/tmp/graalvm", "-jar", "/app/keycloak-config-cli.jar"]
     volumes:
@@ -78,3 +84,19 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
+
+  mailpit:
+    # Dev/CI only: catches the realm email of T15. Same image as clingrove-infra. SMTP 1025
+    # stays on the compose network (Keycloak sends to mailpit:1025); the API is on loopback.
+    image: axllent/mailpit:v1.34.0
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${CI_MAILPIT_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      retries: 20
+      start_period: 5s

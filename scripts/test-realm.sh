@@ -19,6 +19,9 @@
 #   T13 clingrove-tenant-admin token: create user 201, map DOCTOR 204, map SUPER_USER 403,
 #       GET realm 403; the test user is always deleted (trap)
 #   T14 clingrove-tenant-admin token has no org_id; password grant on it is refused
+#   T15 realm email (CLG-124): execute-actions-email [UPDATE_PASSWORD] for doctor.a -> 204;
+#       exactly one message to doctor.a@dev.local in Mailpit within 10 s; messages to that
+#       address are deleted from Mailpit before and after (trap)
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)
@@ -32,6 +35,7 @@
 #   CLINGROVE_KC_ADMIN_PASSWORD_FILE file holding it (default ../clingrove-infra/secrets/kc_admin)
 #   KC_TENANT_ADMIN_CLIENT_SECRET      clingrove-tenant-admin secret, or
 #   KC_TENANT_ADMIN_CLIENT_SECRET_FILE file holding it (default ../clingrove-infra/secrets/kc_tenant_admin_client_secret)
+#   MAILPIT_URL            Mailpit web/API base URL (default http://127.0.0.1:8025)
 #
 # T13 SUPER_USER check: if the service account holds realm-management roles (the CLG-117
 # fallback instead of admin permissions v2), a SUPER_USER mapping is not blocked; the check
@@ -53,6 +57,7 @@ KC_DEV_USER_PASSWORD_FILE="${KC_DEV_USER_PASSWORD_FILE:-$REPO_DIR/../clingrove-i
 CLINGROVE_KC_ADMIN_USER="${CLINGROVE_KC_ADMIN_USER:-kcadmin}"
 CLINGROVE_KC_ADMIN_PASSWORD_FILE="${CLINGROVE_KC_ADMIN_PASSWORD_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_admin}"
 KC_TENANT_ADMIN_CLIENT_SECRET_FILE="${KC_TENANT_ADMIN_CLIENT_SECRET_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_tenant_admin_client_secret}"
+MAILPIT_URL="${MAILPIT_URL:-http://127.0.0.1:8025}"
 
 OIDC="$KC_URL/realms/$REALM/protocol/openid-connect"
 
@@ -70,8 +75,18 @@ command -v curl >/dev/null || die "curl is not installed"
 WORK_DIR="$(mktemp -d)"
 chmod 700 "$WORK_DIR"
 # T13 creates a user; cleanup deletes it (admin token) before the work dir goes away.
+# T15 leaves a mail in Mailpit; cleanup deletes the messages to its recipient.
 TEST_USER_ID=""
+MAIL_RCPT=""
+# mailpit_delete <address>: delete every Mailpit message to <address>.
+mailpit_delete() {
+  curl -sS -f -o /dev/null -X DELETE -G --data-urlencode "query=to:$1" "$MAILPIT_URL/api/v1/search"
+}
 cleanup() {
+  if [[ -n "$MAIL_RCPT" ]]; then
+    mailpit_delete "$MAIL_RCPT" ||
+      echo "test-realm: WARNING could not delete Mailpit messages to $MAIL_RCPT" >&2
+  fi
   if [[ -n "$TEST_USER_ID" && -s "$WORK_DIR/auth-header" ]]; then
     local code
     code="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "@$WORK_DIR/auth-header" \
@@ -444,6 +459,40 @@ printf '%s' "$DEV_PASSWORD" | curl -sS -o "$WORK_DIR/t14.json" -H "@$TA_BASIC_HE
 unset DEV_PASSWORD
 check T14 t14.json 'has("access_token")' 'false'
 check T14 t14.json '.error' '"unauthorized_client"'
+
+# --- Realm email through Mailpit (CLG-124) -----------------------------------------------
+
+# T15 execute-actions-email for doctor.a; Mailpit receives exactly one message to it.
+T15_RCPT="doctor.a@dev.local"
+T15_TIMEOUT_S=10
+if ! curl -sS -f -o /dev/null "$MAILPIT_URL/api/v1/info"; then
+  fail "T15: Mailpit API $MAILPIT_URL not reachable"
+elif ! mailpit_delete "$T15_RCPT"; then
+  fail "T15: could not delete earlier Mailpit messages to $T15_RCPT"
+else
+  MAIL_RCPT="$T15_RCPT"
+  curl -sS -f -G -H "@$AUTH_HEADER" --data-urlencode "username=$T15_RCPT" --data-urlencode "exact=true"     "$KC_URL/admin/realms/$REALM/users" >"$WORK_DIR/t15-user.json" || die "T15 user lookup failed"
+  T15_USER_ID="$(jq -r '.[0].id // empty' "$WORK_DIR/t15-user.json" | tr -d '')"
+  [[ -n "$T15_USER_ID" ]] || die "T15 user $T15_RCPT not found (realm/dev applied?)"
+  status="$(curl -sS -o "$WORK_DIR/t15-exec.out" -w '%{http_code}' -X PUT -H "@$AUTH_HEADER"       -H 'Content-Type: application/json' -d '["UPDATE_PASSWORD"]'       "$KC_URL/admin/realms/$REALM/users/$T15_USER_ID/execute-actions-email" || echo "000")"
+  expect_status T15 "execute-actions-email [UPDATE_PASSWORD] for $T15_RCPT" 204 "$status"
+  if [[ "$status" == 204 ]]; then
+    count=0
+    for ((i = 0; i < T15_TIMEOUT_S; i++)); do
+      count="$(curl -sS -f -G --data-urlencode "query=to:$T15_RCPT" "$MAILPIT_URL/api/v1/search" |
+        jq -r '.messages_count // 0' | tr -d '')" || count=0
+      ((count >= 1)) && break
+      sleep 1
+    done
+    if [[ "$count" == 1 ]]; then
+      pass "T15: 1 message to $T15_RCPT in Mailpit"
+    else
+      fail "T15: expected 1 message to $T15_RCPT in Mailpit within ${T15_TIMEOUT_S}s, got $count"
+    fi
+  else
+    head -c 300 "$WORK_DIR/t15-exec.out" >&2; echo >&2
+  fi
+fi
 
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"
 log "PASS all realm tests"

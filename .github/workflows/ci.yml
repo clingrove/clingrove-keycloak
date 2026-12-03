@@ -50,6 +50,9 @@ jobs:
       KC_SMTP_HOST: mailpit
       KC_SMTP_PORT: "1025"
       KC_SMTP_FROM: no-reply@clingrove.local
+      KC_SMTP_FROM_NAME: Clingrove
+      KC_SMTP_STARTTLS: "false"
+      KC_SMTP_AUTH: "false"
       # Dev platform app address: config-cli (ci/compose.yml) and test-realm.sh (T10, T11).
       CLINGROVE_PLATFORM_BASE_URL: http://127.0.0.1:8090
     steps:
@@ -70,8 +73,8 @@ jobs:
             echo "KC_DEV_USER_PASSWORD=$dev"
             echo "KC_TENANT_ADMIN_CLIENT_SECRET=$ta"
           } >> "$GITHUB_ENV"
-      - name: Start Keycloak
-        run: $COMPOSE up -d --wait keycloak
+      - name: Start Keycloak and Mailpit
+        run: $COMPOSE up -d --wait keycloak mailpit
       - name: Apply realm/base + realm/dev (config-cli)
         # Blocks until config-cli exits; its exit code fails the step.
         run: $COMPOSE run --rm keycloak-config
@@ -81,7 +84,7 @@ jobs:
         run: make test
       - name: Keycloak logs on failure
         if: failure()
-        run: $COMPOSE logs --tail 200 keycloak
+        run: $COMPOSE logs --tail 200 keycloak mailpit
       - name: Tear down
         if: always()
         run: $COMPOSE down -v

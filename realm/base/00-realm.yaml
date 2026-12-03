@@ -40,14 +40,19 @@ internationalizationEnabled: true
 supportedLocales: [ar, en]
 defaultLocale: ar
 
-# SMTP: host, port and sender come from env set by clingrove-infra (no hosts in this file).
-# The ":-" defaults only keep the import working until infra passes KC_SMTP_* (task 23.3).
+# SMTP (CLG-124): every value comes from env set by clingrove-infra, so environments differ
+# only by env (dev: Mailpit, see README). No fallbacks: config-cli stops on a missing variable
+# instead of silently using a wrong server. Only user and password may be empty (auth "false").
+# The password is never written here.
 smtpServer:
-  host: "$(env:KC_SMTP_HOST:-localhost)"
-  port: "$(env:KC_SMTP_PORT:-25)"
-  from: "$(env:KC_SMTP_FROM:-no-reply@localhost)"
-  auth: "false"
-  starttls: "false"
+  host: "$(env:KC_SMTP_HOST)"
+  port: "$(env:KC_SMTP_PORT)"
+  from: "$(env:KC_SMTP_FROM)"
+  fromDisplayName: "$(env:KC_SMTP_FROM_NAME)"
+  starttls: "$(env:KC_SMTP_STARTTLS)"
+  auth: "$(env:KC_SMTP_AUTH)"
+  user: "$(env:KC_SMTP_USER:-)"
+  password: "$(env:KC_SMTP_PASSWORD:-)"
 
 # Events (K12): login events stored for 90 days; admin events without request bodies.
 # ASSUMPTION (D-08): eventsExpiration 7776000 s (90 days).
