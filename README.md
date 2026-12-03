@@ -131,6 +131,11 @@ settings and flows are refused (403). keycloak-config-cli cannot write these ent
 keyed by role id, which differs per realm. Tenant scoping (which users belong to which
 organization) is still enforced by tenant-admin in code.
 
+Each Keycloak user is linked to its tenant-admin `org_user` by the user-profile attribute
+`clingrove_user_id` (UUID, admin-only, single value; `10-user-profile.yaml`, LLD-TA-01 §11); the
+sync consumer looks a user up by it (`q=clingrove_user_id:<uuid>`) before creating one. No
+protocol mapper reads it, so it is never in a token.
+
 The client also has the built-in `kc-admin-api` default scope. Since Keycloak 26.8.2 the
 Admin API accepts only tokens with the Admin API audience, and that scope adds it. Without
 it every call returns 401. The service account cannot read `GET /roles/{name}` (403); it
@@ -151,7 +156,8 @@ checks the token contract (T1-T3), that `clingrove-web` refuses password login, 
 and unknown return addresses (T4-T6), and via the admin API that `org_id` / `center_ids` are
 admin-only and the MFA composites and browser flow are set (T7-T8). T15 sends a realm email
 to `doctor.a@dev.local` and finds it in Mailpit (`MAILPIT_URL`, default
-`http://127.0.0.1:8025`); messages to that address are deleted before and after. Each check
+`http://127.0.0.1:8025`); messages to that address are deleted before and after. T16 creates
+a user with `clingrove_user_id` and finds it by that attribute. Each check
 prints PASS/FAIL.
 
 `check-realm-settings.sh` expects the dev SMTP values (table above) unless `KC_SMTP_*` is set.

@@ -59,9 +59,13 @@ unset token
 
 curl -sS -f -H "@$AUTH_HEADER" "$KC_URL/admin/realms/$REALM/users/profile" >"$WORK_DIR/profile.json" ||
   die "GET /admin/realms/$REALM/users/profile failed"
-curl -sS -f -H "@$AUTH_HEADER" "$KC_URL/admin/realms/$REALM/client-scopes" |
-  jq '[.[] | select(.name == "clingrove-api")] | first // {}' >"$WORK_DIR/scope.json" ||
+curl -sS -f -H "@$AUTH_HEADER" "$KC_URL/admin/realms/$REALM/client-scopes" >"$WORK_DIR/scopes.json" ||
   die "GET /admin/realms/$REALM/client-scopes failed"
+jq '[.[] | select(.name == "clingrove-api")] | first // {}' "$WORK_DIR/scopes.json" >"$WORK_DIR/scope.json"
+curl -sS -f -H "@$AUTH_HEADER" "$KC_URL/admin/realms/$REALM/clients" >"$WORK_DIR/clients.json" ||
+  die "GET /admin/realms/$REALM/clients failed"
+# Every protocol mapper of every client scope and client, as one array.
+jq -s '[.[][] | .protocolMappers // [] | .[]]' "$WORK_DIR/scopes.json" "$WORK_DIR/clients.json" >"$WORK_DIR/mappers.json"
 
 failures=0
 # check <file> <jq path> <expected JSON value>
@@ -81,15 +85,16 @@ UUID_PATTERN='"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 # User profile (K2): unmanaged attributes disabled, default attributes kept, tenant
 # attributes admin-only.
 check profile.json '.unmanagedAttributePolicy' 'null'
-check profile.json '[.attributes[].name] | sort' '["center_ids","email","firstName","lastName","org_id","username"]'
-for attr in org_id center_ids; do
+check profile.json '[.attributes[].name] | sort' '["center_ids","clingrove_user_id","email","firstName","lastName","org_id","username"]'
+for attr in org_id center_ids clingrove_user_id; do
   check profile.json ".attributes[] | select(.name == \"$attr\") | .permissions.view" '["admin"]'
   check profile.json ".attributes[] | select(.name == \"$attr\") | .permissions.edit" '["admin"]'
   check profile.json ".attributes[] | select(.name == \"$attr\") | .validations.pattern.pattern" "$UUID_PATTERN"
 done
 check profile.json '.attributes[] | select(.name == "org_id") | .multivalued // false' 'false'
 check profile.json '.attributes[] | select(.name == "center_ids") | .multivalued' 'true'
-# No other attribute may let a user edit org_id or center_ids under another name.
+check profile.json '.attributes[] | select(.name == "clingrove_user_id") | .multivalued // false' 'false'
+# No other attribute may let a user edit org_id, center_ids or clingrove_user_id under another name.
 check profile.json '[.attributes[] | select(.permissions.edit | index("user")) | .name] | sort' '["email","firstName","lastName","username"]'
 
 # Client scope clingrove-api (K6, LLD-PLT-03 §3.1, §3.2).
@@ -107,6 +112,9 @@ mapper() {
 mapper org_id false true
 mapper center_ids true false
 mapper locale false false
+# clingrove_user_id (tenant-admin link, LLD-TA-01 §11) never reaches a token: no protocol
+# mapper of any client scope or client reads or emits it.
+check mappers.json '[.[] | select(.config["user.attribute"] == "clingrove_user_id" or .config["claim.name"] == "clingrove_user_id") | .name]' '[]'
 
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"
 log "PASS user profile and clingrove-api scope match"

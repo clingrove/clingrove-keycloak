@@ -10,7 +10,7 @@
 #   T4 password grant on clingrove-web is refused (unauthorized_client)
 #   T5 auth request on clingrove-web without code_challenge is refused (no login form)
 #   T6 auth request with an unknown redirect_uri is refused (Invalid parameter: redirect_uri)
-#   T7 user profile: org_id and center_ids editable by admin only
+#   T7 user profile: org_id, center_ids and clingrove_user_id editable by admin only
 #   T8 ORG_ADMIN, CENTER_ADMIN, DOCTOR include MFA_REQUIRED; browserFlow clingrove-browser
 #   T9 super.dev token: roles ["SUPER_USER"], no org_id, no center_ids, aud clingrove-api
 #   T10 clingrove-platform: no code_challenge -> error; unknown redirect_uri -> refused
@@ -22,6 +22,10 @@
 #   T15 realm email (CLG-124): execute-actions-email [UPDATE_PASSWORD] for doctor.a -> 204;
 #       exactly one message to doctor.a@dev.local in Mailpit within 10 s; messages to that
 #       address are deleted from Mailpit before and after (trap)
+#   T16 clingrove_user_id (CLG-143) with the clingrove-tenant-admin token: create a user with
+#       org_id + clingrove_user_id -> 201; q=clingrove_user_id:<uuid>&exact=true finds exactly
+#       that user with the attribute; a non-UUID clingrove_user_id -> 400; the test users are
+#       always deleted (trap)
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)
@@ -74,9 +78,10 @@ command -v curl >/dev/null || die "curl is not installed"
 
 WORK_DIR="$(mktemp -d)"
 chmod 700 "$WORK_DIR"
-# T13 creates a user; cleanup deletes it (admin token) before the work dir goes away.
+# T13 and T16 create users; cleanup deletes them (admin token) before the work dir goes away.
 # T15 leaves a mail in Mailpit; cleanup deletes the messages to its recipient.
 TEST_USER_ID=""
+T16_USER_IDS=()
 MAIL_RCPT=""
 # mailpit_delete <address>: delete every Mailpit message to <address>.
 mailpit_delete() {
@@ -87,15 +92,18 @@ cleanup() {
     mailpit_delete "$MAIL_RCPT" ||
       echo "test-realm: WARNING could not delete Mailpit messages to $MAIL_RCPT" >&2
   fi
-  if [[ -n "$TEST_USER_ID" && -s "$WORK_DIR/auth-header" ]]; then
-    local code
-    code="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "@$WORK_DIR/auth-header" \
-        "$KC_URL/admin/realms/$REALM/users/$TEST_USER_ID" || true)"
-    if [[ "$code" == 204 ]]; then
-      echo "test-realm: deleted test user $TEST_USER_ID"
-    else
-      echo "test-realm: WARNING could not delete test user $TEST_USER_ID (HTTP $code)" >&2
-    fi
+  if [[ -s "$WORK_DIR/auth-header" ]]; then
+    local id code
+    for id in "$TEST_USER_ID" ${T16_USER_IDS[@]+"${T16_USER_IDS[@]}"}; do
+      [[ -n "$id" ]] || continue
+      code="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "@$WORK_DIR/auth-header" \
+          "$KC_URL/admin/realms/$REALM/users/$id" || true)"
+      if [[ "$code" == 204 ]]; then
+        echo "test-realm: deleted test user $id"
+      else
+        echo "test-realm: WARNING could not delete test user $id (HTTP $code)" >&2
+      fi
+    done
   fi
   rm -rf "$WORK_DIR"
 }
@@ -352,9 +360,9 @@ rm -f "$WORK_DIR/token.json"
 
 api() { curl -sS -f -H "@$AUTH_HEADER" "$KC_URL/admin/realms/$REALM$1" >"$WORK_DIR/$2" || die "GET /admin/realms/$REALM$1 failed"; }
 
-# T7 org_id / center_ids admin-only (K2).
+# T7 org_id / center_ids / clingrove_user_id admin-only (K2).
 api /users/profile profile.json
-for attr in org_id center_ids; do
+for attr in org_id center_ids clingrove_user_id; do
   check T7 profile.json ".attributes[] | select(.name == \"$attr\") | .permissions.edit" '["admin"]'
 done
 
@@ -460,6 +468,48 @@ unset DEV_PASSWORD
 check T14 t14.json 'has("access_token")' 'false'
 check T14 t14.json '.error' '"unauthorized_client"'
 
+# --- clingrove_user_id (CLG-143, LLD-TA-01 §11) ------------------------------------------
+
+# uuid4: a random UUID (version 4 layout) from /dev/urandom.
+uuid4() {
+  local h
+  h="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  printf '%s-%s-4%s-a%s-%s' "${h:0:8}" "${h:8:4}" "${h:13:3}" "${h:17:3}" "${h:20:12}"
+}
+# t16_create <email> <clingrove_user_id>: create a user with the service-account token;
+# HTTP status in T16_STATUS (not echoed: a subshell would lose T16_USER_IDS), a created
+# user's id appended to T16_USER_IDS for the trap.
+t16_create() {
+  local status id
+  status="$(ta_call POST /users "$(jq -nc --arg e "$1" --arg o "$ORG_A" --arg c "$2" \
+    '{username: $e, email: $e, emailVerified: true, firstName: "E5", lastName: "Test", enabled: true,
+      attributes: {org_id: [$o], clingrove_user_id: [$c]}}')")"
+  if [[ "$status" == 201 ]]; then
+    id="$({ grep -i '^location:' "$WORK_DIR/ta-call.headers" || true; } | head -1 | tr -d '\r' | sed -n 's#.*/users/##p')"
+    if [[ -z "$id" ]]; then
+      id="$(curl -sS -G -H "@$AUTH_HEADER" --data-urlencode "username=$1" --data-urlencode "exact=true" \
+        "$KC_URL/admin/realms/$REALM/users" 2>/dev/null | jq -r '.[0].id // empty' 2>/dev/null | tr -d '\r' || true)"
+    fi
+    if [[ -n "$id" ]]; then T16_USER_IDS+=("$id"); fi
+  fi
+  T16_STATUS="$status"
+}
+
+T16_CG_ID="$(uuid4)"
+T16_EMAIL="e5.cgid.$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')@clingrove.local"
+t16_create "$T16_EMAIL" "$T16_CG_ID"
+expect_status T16 "create user with org_id + clingrove_user_id $T16_CG_ID" 201 "$T16_STATUS"
+status="$(curl -sS -G -o "$WORK_DIR/t16-search.json" -w '%{http_code}' -H "@$TA_AUTH_HEADER" \
+    --data-urlencode "q=clingrove_user_id:$T16_CG_ID" --data-urlencode "exact=true" \
+    --data-urlencode "briefRepresentation=false" \
+    "$KC_URL/admin/realms/$REALM/users" || echo "000")"
+expect_status T16 "GET users?q=clingrove_user_id:$T16_CG_ID&exact=true" 200 "$status"
+check T16 t16-search.json '[.[] | {u: .username, c: .attributes.clingrove_user_id, o: .attributes.org_id}]' \
+  "[{\"u\":\"$T16_EMAIL\",\"c\":[\"$T16_CG_ID\"],\"o\":[\"$ORG_A\"]}]"
+T16_BAD_EMAIL="e5.cgid.$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')@clingrove.local"
+t16_create "$T16_BAD_EMAIL" "not-a-uuid"
+expect_status T16 "create user with clingrove_user_id not-a-uuid" 400 "$T16_STATUS"
+
 # --- Realm email through Mailpit (CLG-124) -----------------------------------------------
 
 # T15 execute-actions-email for doctor.a; Mailpit receives exactly one message to it.
@@ -472,7 +522,8 @@ elif ! mailpit_delete "$T15_RCPT"; then
 else
   MAIL_RCPT="$T15_RCPT"
   curl -sS -f -G -H "@$AUTH_HEADER" --data-urlencode "username=$T15_RCPT" --data-urlencode "exact=true"     "$KC_URL/admin/realms/$REALM/users" >"$WORK_DIR/t15-user.json" || die "T15 user lookup failed"
-  T15_USER_ID="$(jq -r '.[0].id // empty' "$WORK_DIR/t15-user.json" | tr -d '')"
+  T15_USER_ID="$(jq -r '.[0].id // empty' "$WORK_DIR/t15-user.json" | tr -d '
+')"
   [[ -n "$T15_USER_ID" ]] || die "T15 user $T15_RCPT not found (realm/dev applied?)"
   status="$(curl -sS -o "$WORK_DIR/t15-exec.out" -w '%{http_code}' -X PUT -H "@$AUTH_HEADER"       -H 'Content-Type: application/json' -d '["UPDATE_PASSWORD"]'       "$KC_URL/admin/realms/$REALM/users/$T15_USER_ID/execute-actions-email" || echo "000")"
   expect_status T15 "execute-actions-email [UPDATE_PASSWORD] for $T15_RCPT" 204 "$status"
@@ -480,7 +531,8 @@ else
     count=0
     for ((i = 0; i < T15_TIMEOUT_S; i++)); do
       count="$(curl -sS -f -G --data-urlencode "query=to:$T15_RCPT" "$MAILPIT_URL/api/v1/search" |
-        jq -r '.messages_count // 0' | tr -d '')" || count=0
+        jq -r '.messages_count // 0' | tr -d '
+')" || count=0
       ((count >= 1)) && break
       sleep 1
     done

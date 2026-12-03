@@ -65,6 +65,17 @@ userProfile:
       permissions: {view: [admin], edit: [admin]}
       multivalued: true
 
+    # Link to tenant-admin's org_user.id (LLD-TA-01 §11): the sync consumer looks a user up by
+    # it before creating one. Admin-only; no protocol mapper, so it is never in a token.
+    - name: clingrove_user_id
+      displayName: "Clingrove user"
+      validations:
+        pattern:
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          error-message: "clingrove_user_id must be a UUID"
+      permissions: {view: [admin], edit: [admin]}
+      multivalued: false
+
   groups:
     - name: user-metadata
       displayHeader: "User metadata"
