@@ -13,6 +13,9 @@ realm/
     00-realm.yaml  realm name and core settings (more files added per E3 task)
   dev/           dev-only content; never applied outside dev
     10-dev.yaml    dev clients clingrove-dev-cli / clingrove-dev-noaud and 14 seed users
+themes/clingrove/login/   Clingrove login theme (CLG-160): parent keycloak.v2, CSS overrides
+                 (resources/css/login.css), logo SVGs copied from clingrove-web and self-hosted
+                 woff2 fonts (SIL OFL, licences in resources/fonts/); realm loginTheme: clingrove
 docs/            spike notes (spike-config-cli.md: config-cli and Arabic on Keycloak 26)
 scripts/         check-*.sh: assert the live realm (settings, user profile, roles, MFA flow; make test)
                  test-realm.sh: end-to-end token, clingrove-web and admin-only checks (make test)

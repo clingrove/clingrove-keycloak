@@ -34,11 +34,15 @@ rememberMe: false
 loginWithEmailAllowed: true
 duplicateEmailsAllowed: false
 
-# Locales (K10), built-in login theme.
+# Locales (K10).
 # ASSUMPTION (D-08): defaultLocale ar.
 internationalizationEnabled: true
 supportedLocales: [ar, en]
 defaultLocale: ar
+
+# Login theme (CLG-160): themes/clingrove/login in this repo, mounted into Keycloak at
+# /opt/keycloak/themes/clingrove (ci/compose.yml, clingrove-infra compose.yml).
+loginTheme: clingrove
 
 # SMTP (CLG-124): every value comes from env set by clingrove-infra, so environments differ
 # only by env (dev: Mailpit, see README). No fallbacks: config-cli stops on a missing variable

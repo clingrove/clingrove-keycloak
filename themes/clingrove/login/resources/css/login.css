@@ -1,0 +1,226 @@
+/*
+ * Clingrove login theme (CLG-160). Loaded after the keycloak.v2 styles.css; overrides only.
+ * Brand: Clingrove_Brand_Portfolio.pdf p3 (logo), p5 (colour), p6 (type), p10 (on screen).
+ * Colours: forest and paper carry the page, grove/leaf support, gold only as a small accent.
+ * Fonts are self-hosted woff2 (fontsource, SIL OFL 1.1, see fonts/LICENSE-*.txt).
+ */
+
+/* ---- Fonts ---------------------------------------------------------------------------- */
+
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/fraunces-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/manrope-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/manrope-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/manrope-latin-700-normal.woff2") format("woff2");
+}
+
+/* Arabic subset only: Latin text inside Arabic pages (e-mail, digits) stays in Manrope. */
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+
+/* ---- Brand tokens mapped onto PatternFly 5 --------------------------------------------- */
+
+:root {
+  --clg-forest: #1f4d3a;
+  --clg-forest-dark: #163829;
+  --clg-grove: #4e9360;
+  --clg-leaf: #6baa75;
+  --clg-gold: #e9c46a;
+  --clg-paper: #f6f3ea;
+  --clg-line: #e4dfd0;
+  --clg-ink: #1b2a22;
+
+  --clg-font-body: "Manrope", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --clg-font-heading: "Fraunces", ui-serif, Georgia, serif;
+
+  /* keycloak.v2 styles.css variables */
+  --keycloak-bg-logo-url: none;
+  --keycloak-logo-url: url("../img/stacked.svg");
+  --keycloak-card-top-color: var(--clg-gold);
+
+  /* PatternFly globals */
+  --pf-v5-global--FontFamily--text: var(--clg-font-body);
+  --pf-v5-global--FontFamily--heading: var(--clg-font-heading);
+  --pf-v5-global--FontFamily--monospace: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --pf-v5-global--Color--100: var(--clg-ink);
+  --pf-v5-global--primary-color--100: var(--clg-forest);
+  --pf-v5-global--primary-color--200: var(--clg-forest-dark);
+  --pf-v5-global--link--Color: var(--clg-forest);
+  --pf-v5-global--link--Color--hover: var(--clg-grove);
+  --pf-v5-global--active-color--100: var(--clg-grove);
+  --pf-v5-global--BorderColor--100: var(--clg-line);
+  --pf-v5-global--BorderRadius--sm: 8px;
+}
+
+/* Arabic (K10, default locale): IBM Plex Sans Arabic for headings and body. */
+html[dir="rtl"],
+html:lang(ar) {
+  --clg-font-body: "IBM Plex Sans Arabic", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --clg-font-heading: "IBM Plex Sans Arabic", "Manrope", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ---- Page ------------------------------------------------------------------------------ */
+
+.login-pf body {
+  background: var(--clg-paper);
+  color: var(--clg-ink);
+  font-family: var(--clg-font-body);
+}
+
+/* Logo instead of the realm name: the stacked logo is the primary one (p3). The realm
+   display name stays in the DOM for screen readers, only its glyphs are hidden. */
+#kc-header-wrapper {
+  width: min(260px, 70vw);
+  aspect-ratio: 260 / 90;
+  margin-inline: auto;
+  background: var(--keycloak-logo-url) no-repeat center / contain;
+  color: transparent !important;
+  font-size: 0;
+  letter-spacing: 0;
+}
+
+/* ---- Card ------------------------------------------------------------------------------ */
+
+.pf-v5-c-login__main {
+  background-color: #fff;
+  border: 1px solid var(--clg-line);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(31, 77, 58, 0.08);
+  overflow: hidden;
+}
+
+/* Gold is a thin top line only (p5: never large areas). */
+.pf-v5-c-login__main-header {
+  border-top-width: 4px;
+}
+
+#kc-page-title {
+  font-family: var(--clg-font-heading);
+  font-weight: 700;
+  color: var(--clg-forest);
+  letter-spacing: -0.01em;
+}
+
+/* ---- Form controls --------------------------------------------------------------------- */
+
+.pf-v5-c-form__label-text {
+  font-weight: 600;
+}
+
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--before--BorderColor: var(--clg-line);
+  --pf-v5-c-form-control--after--BorderColor: var(--clg-line);
+  --pf-v5-c-form-control--hover--after--BorderBottomColor: var(--clg-grove);
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--clg-grove);
+  --pf-v5-c-form-control--BorderRadius: 8px;
+}
+
+.pf-v5-c-button {
+  --pf-v5-c-button--BorderRadius: 999px;
+  --pf-v5-c-button--FontWeight: 600;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--clg-forest);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--clg-forest-dark);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--clg-forest-dark);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--clg-forest-dark);
+}
+
+.pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--Color: var(--clg-forest);
+  --pf-v5-c-button--m-secondary--after--BorderColor: var(--clg-forest);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--clg-forest-dark);
+  --pf-v5-c-button--m-secondary--hover--after--BorderColor: var(--clg-forest-dark);
+}
+
+.pf-v5-c-button.pf-m-link {
+  --pf-v5-c-button--m-link--Color: var(--clg-forest);
+  --pf-v5-c-button--m-link--hover--Color: var(--clg-grove);
+}
+
+/* Visible keyboard focus in brand colour (grove meets 3:1 on white). */
+.pf-v5-c-button:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--clg-grove);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--clg-forest);
+}
+
+a:hover {
+  color: var(--clg-grove);
+}
+
+/* ---- Mobile ---------------------------------------------------------------------------- */
+
+/* styles.css fixes the column at 34rem; let it shrink on narrow screens. */
+.pf-v5-c-login__container {
+  grid-template-columns: minmax(0, 34rem);
+  justify-content: center;
+}
+
+@media (max-width: 575px) {
+  .pf-v5-c-login__container {
+    padding-inline: 12px;
+  }
+
+  .pf-v5-c-login__main {
+    border-radius: 12px;
+  }
+}

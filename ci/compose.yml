@@ -32,6 +32,10 @@ services:
       KC_HOSTNAME: http://127.0.0.1:8180
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       TZ: UTC
+    volumes:
+      # Clingrove login theme (CLG-160); start-dev disables the theme cache, so CSS edits
+      # show on reload. Same mount as clingrove-infra.
+      - ../themes/clingrove:/opt/keycloak/themes/clingrove:ro
     ports:
       - "127.0.0.1:8180:8080"
     healthcheck:

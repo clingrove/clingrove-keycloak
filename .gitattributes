@@ -2,3 +2,9 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.sh text eol=lf
+# Login theme (themes/): text files LF, fonts binary.
+*.css text eol=lf
+*.ftl text eol=lf
+*.properties text eol=lf
+*.svg text eol=lf
+*.woff2 binary
