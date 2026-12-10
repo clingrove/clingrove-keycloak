@@ -125,10 +125,10 @@ from three entries in the `admin-permissions` client, written by
 |---|---|---|
 | `clingrove-tenant-admin-sa` | user policy | the service-account user only |
 | `clingrove-tenant-admin-users` | Users permission | `view`, `manage`, `map-roles` on all users |
-| `clingrove-tenant-admin-map-roles` | Roles permission | `map-role` on `ORG_ADMIN` and `DOCTOR` only |
+| `clingrove-tenant-admin-map-roles` | Roles permission | `map-role` on `ORG_ADMIN`, `DOCTOR` and `RECEPTIONIST` only |
 
 To map a role, Keycloak needs `map-roles` on the user **and** `map-role` on the role, so only
-ORG_ADMIN and DOCTOR can be mapped. SUPER_USER, the other realm roles, clients, realm
+ORG_ADMIN, DOCTOR and RECEPTIONIST can be mapped. SUPER_USER, the other realm roles, clients, realm
 settings and flows are refused (403). keycloak-config-cli cannot write these entries: the
 `admin-permissions` client rejects its resource-server import, and role permissions are
 keyed by role id, which differs per realm. Tenant scoping (which users belong to which
@@ -143,7 +143,7 @@ The client also has the built-in `kc-admin-api` default scope. Since Keycloak 26
 Admin API accepts only tokens with the Admin API audience, and that scope adds it. Without
 it every call returns 401. The service account cannot read `GET /roles/{name}` (403); it
 reads role representations from `GET /users/{id}/role-mappings/realm/available`, which
-lists only the roles it can map (ORG_ADMIN, DOCTOR).
+lists only the roles it can map (ORG_ADMIN, DOCTOR, RECEPTIONIST).
 
 ## Checks
 

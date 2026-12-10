@@ -16,7 +16,8 @@
 #   T10 clingrove-platform: no code_challenge -> error; unknown redirect_uri -> refused
 #   T11 clingrove-platform login: orgadmin.a -> access denied; super.dev -> OTP step
 #   T12 orgadmin.a and doctor.a tokens never carry SUPER_USER
-#   T13 clingrove-tenant-admin token: create user 201, map DOCTOR 204, map SUPER_USER 403,
+#   T13 clingrove-tenant-admin token: create user 201, map DOCTOR 204, map RECEPTIONIST 204
+#       (CLG-170), map SUPER_USER 403,
 #       GET realm 403; the test user is always deleted (trap)
 #   T14 clingrove-tenant-admin token has no org_id; password grant on it is refused
 #   T15 realm email (CLG-124): execute-actions-email [UPDATE_PASSWORD] for doctor.a -> 204;
@@ -400,6 +401,7 @@ fi
 
 # Role representations, read with the admin token; the service account only maps them.
 api /roles/DOCTOR role-doctor.json
+api /roles/RECEPTIONIST role-receptionist.json
 api /roles/SUPER_USER role-super-user.json
 
 # T13 client-credentials token.
@@ -443,6 +445,8 @@ fi
 if [[ -n "$TEST_USER_ID" ]]; then
   status="$(ta_call POST "/users/$TEST_USER_ID/role-mappings/realm" "$(jq -c '[{id, name}]' "$WORK_DIR/role-doctor.json")")"
   expect_status T13 "map realm role DOCTOR" 204 "$status"
+  status="$(ta_call POST "/users/$TEST_USER_ID/role-mappings/realm" "$(jq -c '[{id, name}]' "$WORK_DIR/role-receptionist.json")")"
+  expect_status T13 "map realm role RECEPTIONIST" 204 "$status"
   status="$(ta_call POST "/users/$TEST_USER_ID/role-mappings/realm" "$(jq -c '[{id, name}]' "$WORK_DIR/role-super-user.json")")"
   if [[ "$status" == 403 ]]; then
     pass "T13: map realm role SUPER_USER -> 403"

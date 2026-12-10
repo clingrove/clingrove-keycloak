@@ -9,7 +9,8 @@
 # Desired state (by name, in the admin-permissions client):
 #   policy     clingrove-tenant-admin-sa         user policy: service-account-clingrove-tenant-admin
 #   permission clingrove-tenant-admin-users      Users: view, manage, map-roles (all users)
-#   permission clingrove-tenant-admin-map-roles  Roles: map-role on ORG_ADMIN and DOCTOR only
+#   permission clingrove-tenant-admin-map-roles  Roles: map-role on ORG_ADMIN, DOCTOR and
+#                                                RECEPTIONIST only (CLG-170)
 # Never SUPER_USER, clients, realm or flows. Idempotent: creates what is missing, rewrites
 # only what differs, prints "unchanged" otherwise. Other permissions are not touched.
 #
@@ -33,7 +34,7 @@ CLIENT_ID="clingrove-tenant-admin"
 POLICY="clingrove-tenant-admin-sa"
 PERM_USERS="clingrove-tenant-admin-users"
 PERM_ROLES="clingrove-tenant-admin-map-roles"
-MAPPABLE_ROLES=(ORG_ADMIN DOCTOR)
+MAPPABLE_ROLES=(ORG_ADMIN DOCTOR RECEPTIONIST)
 
 log() { echo "apply-admin-permissions: $*"; }
 die() { echo "apply-admin-permissions: FAIL $*" >&2; exit 1; }
@@ -165,9 +166,9 @@ apply_permission() {
 #    step 3. Tenant scoping (org attribute) is enforced by tenant-admin in code.
 apply_permission "$PERM_USERS" Users '["view","manage","map-roles"]' '[]' \
   "clingrove-tenant-admin: view and manage users, map roles allowed by step 3 (CLG-117)"
-# 3. Roles: map-role on ORG_ADMIN and DOCTOR only. SUPER_USER and every other role stay
+# 3. Roles: map-role on ORG_ADMIN, DOCTOR and RECEPTIONIST only. SUPER_USER and every other role stay
 #    unmappable by the service account.
 apply_permission "$PERM_ROLES" Roles '["map-role"]' "$role_ids_json" \
-  "clingrove-tenant-admin: map ORG_ADMIN and DOCTOR only (CLG-117)"
+  "clingrove-tenant-admin: map ORG_ADMIN, DOCTOR and RECEPTIONIST only (CLG-117, CLG-170)"
 
 log "PASS admin permissions for $CLIENT_ID applied"

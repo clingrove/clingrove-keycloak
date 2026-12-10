@@ -47,7 +47,8 @@ clients:
   # Least privilege: no realm-management roles. Its Admin API rights come from admin
   # permissions v2 (00-realm.yaml adminPermissionsEnabled), applied by
   # scripts/apply-admin-permissions.sh after config-cli: Users view + manage + map-roles,
-  # and map-role on ORG_ADMIN and DOCTOR only (never SUPER_USER, clients, realm or flows).
+  # and map-role on ORG_ADMIN, DOCTOR and RECEPTIONIST only (never SUPER_USER, clients,
+  # realm or flows).
   - clientId: clingrove-tenant-admin
     name: Clingrove tenant admin (service account)
     protocol: openid-connect
