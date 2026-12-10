@@ -229,8 +229,8 @@ api "users/$sa_id/role-mappings" >"$WORK_DIR/ta-sa-roles.json"
 check ta-sa-roles.json '[.realmMappings[]?.name]' '["default-roles-clingrove"]'
 check ta-sa-roles.json '.clientMappings // {} | keys' '[]'
 
-# Admin permissions v2: Users view + manage + map-roles; Roles map-role on ORG_ADMIN and
-# DOCTOR only.
+# Admin permissions v2: Users view + manage + map-roles; Roles map-role on ORG_ADMIN,
+# DOCTOR and RECEPTIONIST only.
 check realm.json '.adminPermissionsEnabled' 'true'
 ap_id="$(api "clients?clientId=admin-permissions" | jq -r 'first.id // empty' | tr -d '')"
 [[ -n "$ap_id" ]] || die "client admin-permissions not found"
@@ -257,10 +257,10 @@ check_permission() {
   check "perm-$1-resources.json" '[.[].name] | sort' "$4"
   check "perm-$1-policies.json" '[.[].name]' '["clingrove-tenant-admin-sa"]'
 }
-# map-roles is only the user side; the role side (below) limits it to ORG_ADMIN and DOCTOR.
+# map-roles is only the user side; the role side (below) limits it to ORG_ADMIN, DOCTOR, RECEPTIONIST.
 check_permission clingrove-tenant-admin-users Users '["manage","map-roles","view"]' '["Users"]'
-# Roles resources are keyed by role id: ORG_ADMIN and DOCTOR, never SUPER_USER.
-mappable="$(for r in ORG_ADMIN DOCTOR; do api "roles/$r" | jq -r '.id'; done | tr -d '' | jq -R . | jq -sc 'sort')"
+# Roles resources are keyed by role id: ORG_ADMIN, DOCTOR, RECEPTIONIST, never SUPER_USER.
+mappable="$(for r in ORG_ADMIN DOCTOR RECEPTIONIST; do api "roles/$r" | jq -r '.id'; done | tr -d '' | jq -R . | jq -sc 'sort')"
 check_permission clingrove-tenant-admin-map-roles Roles '["map-role"]' "$mappable"
 
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"
