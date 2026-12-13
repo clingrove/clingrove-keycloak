@@ -64,14 +64,17 @@ jobs:
           admin="$(openssl rand -hex 24)"
           dev="Dev-$(openssl rand -hex 16)"
           ta="$(openssl rand -hex 32)"
+          pa="$(openssl rand -hex 32)"
           echo "::add-mask::$admin"
           echo "::add-mask::$dev"
           echo "::add-mask::$ta"
+          echo "::add-mask::$pa"
           {
             echo "KC_ADMIN_PASSWORD=$admin"
             echo "CLINGROVE_KC_ADMIN_PASSWORD=$admin"
             echo "KC_DEV_USER_PASSWORD=$dev"
             echo "KC_TENANT_ADMIN_CLIENT_SECRET=$ta"
+            echo "KC_PATIENT_CLIENT_SECRET=$pa"
           } >> "$GITHUB_ENV"
       - name: Start Keycloak and Mailpit
         run: $COMPOSE up -d --wait keycloak mailpit

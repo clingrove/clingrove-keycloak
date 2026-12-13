@@ -70,3 +70,39 @@ clients:
       - kc-admin-api
       - basic
     optionalClientScopes: []
+  # patient-service (LLD-PAT-90 §8, PAT-01 §4.3): confidential client, service account only.
+  # Its client-credentials token calls clingrove-ocr /read for the desk ID scan; the token
+  # carries aud clingrove-api and azp clingrove-patient (allow-listed in clingrove-ocr
+  # clingrove.security.service-clients), the org goes in X-Clingrove-Org-Id.
+  # The audience comes from its own mapper, not the clingrove-api scope: that scope has role
+  # scope mappings (30-roles.yaml), so Keycloak skips it for a service account without them.
+  # No realm or realm-management roles. Secret only from env KC_PATIENT_CLIENT_SECRET
+  # (clingrove-infra Docker secret kc_patient_client_secret), never in Git.
+  - clientId: clingrove-patient
+    name: Clingrove patient service (service account)
+    protocol: openid-connect
+    enabled: true
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    secret: "$(env:KC_PATIENT_CLIENT_SECRET)"
+    serviceAccountsEnabled: true
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    redirectUris: []
+    webOrigins: []
+    protocolMappers:
+      - name: audience clingrove-api
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        consentRequired: false
+        config:
+          included.custom.audience: clingrove-api
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+    defaultClientScopes:
+      - basic
+    optionalClientScopes: []

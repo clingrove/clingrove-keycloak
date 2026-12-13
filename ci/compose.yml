@@ -7,6 +7,7 @@
 #   KC_DEV_USER_PASSWORD  password of the realm/dev seed users
 #   KC_TENANT_ADMIN_CLIENT_SECRET  secret of the clingrove-tenant-admin client (CLG-117);
 #                                  scripts/test-realm.sh reads the same env (T13, T14)
+#   KC_PATIENT_CLIENT_SECRET       secret of the clingrove-patient client
 #   CLINGROVE_PLATFORM_BASE_URL    clingrove-platform app address (default
 #                                  http://127.0.0.1:8090); test-realm.sh uses it for T10/T11
 #   CI_MAILPIT_PORT                host port of the Mailpit API (default 8025, the same as
@@ -70,6 +71,7 @@ services:
       IMPORT_MANAGED_CLIENT: no-delete
       KC_DEV_USER_PASSWORD: ${KC_DEV_USER_PASSWORD:?set KC_DEV_USER_PASSWORD}
       KC_TENANT_ADMIN_CLIENT_SECRET: ${KC_TENANT_ADMIN_CLIENT_SECRET:?set KC_TENANT_ADMIN_CLIENT_SECRET}
+      KC_PATIENT_CLIENT_SECRET: ${KC_PATIENT_CLIENT_SECRET:?set KC_PATIENT_CLIENT_SECRET}
       CLINGROVE_WEB_BASE_URL: http://127.0.0.1:8080
       # Platform app address (clingrove-platform, CLG-116), same as clingrove-infra in dev.
       CLINGROVE_PLATFORM_BASE_URL: ${CLINGROVE_PLATFORM_BASE_URL:-http://127.0.0.1:8090}
