@@ -27,6 +27,8 @@
 #       org_id + clingrove_user_id -> 201; q=clingrove_user_id:<uuid>&exact=true finds exactly
 #       that user with the attribute; a non-UUID clingrove_user_id -> 400; the test users are
 #       always deleted (trap)
+#   T17 clingrove-patient client-credentials token (CLG-208): aud contains clingrove-api,
+#       azp clingrove-patient, no org_id, no Clingrove role in roles
 #
 # Env:
 #   KC_URL                 Keycloak base URL (default http://127.0.0.1:8180)
@@ -40,6 +42,8 @@
 #   CLINGROVE_KC_ADMIN_PASSWORD_FILE file holding it (default ../clingrove-infra/secrets/kc_admin)
 #   KC_TENANT_ADMIN_CLIENT_SECRET      clingrove-tenant-admin secret, or
 #   KC_TENANT_ADMIN_CLIENT_SECRET_FILE file holding it (default ../clingrove-infra/secrets/kc_tenant_admin_client_secret)
+#   KC_PATIENT_CLIENT_SECRET           clingrove-patient secret, or
+#   KC_PATIENT_CLIENT_SECRET_FILE      file holding it (default ../clingrove-infra/secrets/kc_patient_client_secret)
 #   MAILPIT_URL            Mailpit web/API base URL (default http://127.0.0.1:8025)
 #
 # T13 SUPER_USER check: if the service account holds realm-management roles (the CLG-117
@@ -62,6 +66,7 @@ KC_DEV_USER_PASSWORD_FILE="${KC_DEV_USER_PASSWORD_FILE:-$REPO_DIR/../clingrove-i
 CLINGROVE_KC_ADMIN_USER="${CLINGROVE_KC_ADMIN_USER:-kcadmin}"
 CLINGROVE_KC_ADMIN_PASSWORD_FILE="${CLINGROVE_KC_ADMIN_PASSWORD_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_admin}"
 KC_TENANT_ADMIN_CLIENT_SECRET_FILE="${KC_TENANT_ADMIN_CLIENT_SECRET_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_tenant_admin_client_secret}"
+KC_PATIENT_CLIENT_SECRET_FILE="${KC_PATIENT_CLIENT_SECRET_FILE:-$REPO_DIR/../clingrove-infra/secrets/kc_patient_client_secret}"
 MAILPIT_URL="${MAILPIT_URL:-http://127.0.0.1:8025}"
 
 OIDC="$KC_URL/realms/$REALM/protocol/openid-connect"
@@ -549,6 +554,32 @@ else
     head -c 300 "$WORK_DIR/t15-exec.out" >&2; echo >&2
   fi
 fi
+
+# T17 clingrove-patient client-credentials token (CLG-208): the token clingrove-ocr accepts.
+# Secret through a mode-600 Basic header file, token only decoded; neither is printed.
+PA_SECRET="$(read_password "${KC_PATIENT_CLIENT_SECRET:-}" "$KC_PATIENT_CLIENT_SECRET_FILE" KC_PATIENT_CLIENT_SECRET)"
+[[ -n "$PA_SECRET" ]] || die "KC_PATIENT_CLIENT_SECRET is empty"
+PA_BASIC_HEADER="$WORK_DIR/pa-basic-header"
+(umask 077 && printf 'Authorization: Basic %s\n' \
+  "$(printf '%s' "clingrove-patient:$PA_SECRET" | base64 | tr -d '\r\n')" >"$PA_BASIC_HEADER")
+unset PA_SECRET
+status="$(curl -sS -o "$WORK_DIR/pa-token.json" -w '%{http_code}' -H "@$PA_BASIC_HEADER" \
+    --data-urlencode "grant_type=client_credentials" \
+    "$OIDC/token")" || die "T17 client-credentials request failed"
+rm -f "$PA_BASIC_HEADER"
+if [[ "$status" != 200 ]]; then
+  fail "T17: clingrove-patient client-credentials token: expected HTTP 200, got $status: $(jq -r '"\(.error // "") \(.error_description // "")"' "$WORK_DIR/pa-token.json" 2>/dev/null)"
+else
+  (umask 077 && jq -r '.access_token // empty' "$WORK_DIR/pa-token.json" | tr -d '\r' >"$WORK_DIR/pa.jwt")
+  [[ -s "$WORK_DIR/pa.jwt" ]] || die "T17 no access_token for clingrove-patient"
+  jwt_payload "$WORK_DIR/pa.jwt" "$WORK_DIR/pa.json"
+  rm -f "$WORK_DIR/pa.jwt"
+  check T17 pa.json '[.aud] | flatten | index("clingrove-api") != null' 'true'
+  check T17 pa.json '.azp' '"clingrove-patient"'
+  check T17 pa.json 'has("org_id")' 'false'
+  check T17 pa.json '[.roles // [] | .[] | select(IN("ORG_ADMIN","CENTER_ADMIN","DOCTOR","NURSE","RECEPTIONIST","BILLING_CLERK","LAB","SUPER_USER"))]' '[]'
+fi
+rm -f "$WORK_DIR/pa-token.json"
 
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"
 log "PASS all realm tests"
