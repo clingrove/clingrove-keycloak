@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Clients check (CLG-93, CLG-116, CLG-117): log in to the Keycloak Admin REST API and assert
-# the clients clingrove-web (25-clients.yaml), clingrove-platform and clingrove-tenant-admin
-# (50-clients.yaml), the platform login flow clingrove-platform-browser (40-flows.yaml) and
+# Clients check (CLG-93, CLG-116, CLG-117, CLG-208): log in to the Keycloak Admin REST API and
+# assert the clients clingrove-web (25-clients.yaml), clingrove-platform, clingrove-tenant-admin
+# and clingrove-patient (50-clients.yaml), the platform login flow clingrove-platform-browser (40-flows.yaml) and
 # the tenant-admin admin permissions v2 (scripts/apply-admin-permissions.sh).
 #
 # Env:
@@ -13,6 +13,8 @@
 #   CLINGROVE_KC_ADMIN_PASSWORD_FILE file holding it (default ../clingrove-infra/secrets/kc_admin)
 #   KC_TENANT_ADMIN_CLIENT_SECRET    optional: when set, the tenant-admin client secret must
 #                                    equal it (compared silently, never printed)
+#   KC_PATIENT_CLIENT_SECRET         optional: when set, the clingrove-patient client secret
+#                                    must equal it (compared silently, never printed)
 #
 # The password goes to curl on stdin and the token through a mode-600 header file, so
 # neither appears in argv or output.
@@ -263,5 +265,51 @@ check_permission clingrove-tenant-admin-users Users '["manage","map-roles","view
 mappable="$(for r in ORG_ADMIN DOCTOR RECEPTIONIST; do api "roles/$r" | jq -r '.id'; done | tr -d '' | jq -R . | jq -sc 'sort')"
 check_permission clingrove-tenant-admin-map-roles Roles '["map-role"]' "$mappable"
 
+# clingrove-patient (LLD-PAT-90 §8, PAT-01 §4.3): confidential, service account only; its
+# client-credentials token calls clingrove-ocr with aud clingrove-api from its own mapper.
+fetch_client clingrove-patient pa
+pa_id="$(jq -r '.id' "$WORK_DIR/pa.json" | tr -d '\r')"
+check pa.json '.enabled' 'true'
+check pa.json '.protocol' '"openid-connect"'
+check pa.json '.publicClient' 'false'
+check pa.json '.bearerOnly' 'false'
+check pa.json '.clientAuthenticatorType' '"client-secret"'
+check pa.json '.serviceAccountsEnabled' 'true'
+check pa.json '.standardFlowEnabled' 'false'
+check pa.json '.implicitFlowEnabled' 'false'
+check pa.json '.directAccessGrantsEnabled' 'false'
+check pa.json '.fullScopeAllowed' 'false'
+check pa.json '.redirectUris' '[]'
+check pa.json '.webOrigins' '[]'
+# Own audience mapper: the clingrove-api scope is skipped for a service account without
+# the business roles it is scope-mapped to (30-roles.yaml).
+check pa.json '[.protocolMappers[]? | select(.protocolMapper == "oidc-audience-mapper")
+  | {audience: .config."included.custom.audience", access: .config."access.token.claim"}]' \
+  '[{"audience":"clingrove-api","access":"true"}]'
+# Only basic is configured; Keycloak adds service_account itself to service-account clients.
+# No clingrove-api scope, no business-role scopes.
+check pa-default-scopes.json '[.[].name] | sort' '["basic","service_account"]'
+check pa-optional-scopes.json '[.[].name]' '[]'
+# Secret: set (from env at import), and equal to KC_PATIENT_CLIENT_SECRET when given.
+api "clients/$pa_id/client-secret" >"$WORK_DIR/pa-secret.json"
+check pa-secret.json '.value | length >= 32' 'true'
+if [[ -n "${KC_PATIENT_CLIENT_SECRET:-}" ]]; then
+  if [[ "$(jq -r '.value' "$WORK_DIR/pa-secret.json" | tr -d '\r')" == "$KC_PATIENT_CLIENT_SECRET" ]]; then
+    log "PASS patient secret equals KC_PATIENT_CLIENT_SECRET"
+  else
+    echo "check-clients: FAIL patient secret differs from KC_PATIENT_CLIENT_SECRET" >&2
+    failures=$((failures + 1))
+  fi
+fi
+rm -f "$WORK_DIR/pa-secret.json"
+# Service-account user: no Clingrove realm role, directly or through a composite.
+api "clients/$pa_id/service-account-user" >"$WORK_DIR/pa-sa.json"
+pa_sa_id="$(jq -r '.id // empty' "$WORK_DIR/pa-sa.json" | tr -d '\r')"
+[[ -n "$pa_sa_id" ]] || die "clingrove-patient has no service-account user"
+check pa-sa.json '.username' '"service-account-clingrove-patient"'
+api "users/$pa_sa_id/role-mappings/realm/composite" >"$WORK_DIR/pa-sa-roles.json"
+CLINGROVE_REALM_ROLES='["ORG_ADMIN","CENTER_ADMIN","DOCTOR","NURSE","RECEPTIONIST","BILLING_CLERK","LAB","SUPER_USER"]'
+check pa-sa-roles.json "[.[].name | select(IN($CLINGROVE_REALM_ROLES[]))]" '[]'
+
 [[ "$failures" -eq 0 ]] || die "$failures check(s) failed"
-log "PASS clients clingrove-web, clingrove-platform, clingrove-tenant-admin and flow clingrove-platform-browser match"
+log "PASS clients clingrove-web, clingrove-platform, clingrove-tenant-admin, clingrove-patient and flow clingrove-platform-browser match"
