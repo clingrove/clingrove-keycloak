@@ -1,0 +1,13 @@
+# Accepted critical findings for the release scan (grype, run by anchore/scan-action in release.yml).
+# Grype reads this file from the repository root. Every entry needs a reason and is pinned to the package
+# version, so a new version (or a new CVE) is scanned again. Review by 2027-01-20, and remove each entry once
+# its fix ships: bump the quay.io/keycloak/keycloak tag and digest in docker/keycloak/Dockerfile.
+ignore:
+  # OpenJDK 21 of the UBI 9 base image of quay.io/keycloak/keycloak:26.8.2 (also in 26.8.3, the newest
+  # 26.x on 2026-12-20). Red Hat marks it won't fix in this Java package; Keycloak runs on this JVM.
+  - vulnerability: CVE-2026-91403
+    reason: OpenJDK in the Keycloak base image; Red Hat won't fix it in java-21-openjdk-headless; still in 26.8.3.
+    package:
+      name: java-21-openjdk-headless
+      version: 1:21.0.13.1.2-1.2.el9
+      type: rpm
