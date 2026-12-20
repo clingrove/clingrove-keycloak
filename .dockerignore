@@ -1,0 +1,6 @@
+# Build context for docker/*/Dockerfile (CLG-246): only what the images copy.
+# realm/dev/ must never reach an image.
+*
+!themes
+!realm/base
+!docker

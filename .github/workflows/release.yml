@@ -1,0 +1,76 @@
+# Release images (CLG-246). A tag vX.Y.Z pushes, for each image:
+#   ghcr.io/clingrove/clingrove-keycloak:X.Y.Z         Keycloak server with the clingrove theme
+#   ghcr.io/clingrove/clingrove-keycloak-config:X.Y.Z  keycloak-config-cli with realm/base only
+# plus :sha-<short>. Each image is scanned (fail on critical) before it is pushed.
+# Staging pulls these images; dev keeps the mounts from clingrove-infra.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      # A failed scan cancels the other image's job; if that one already pushed, release the
+      # next patch version (tags are never moved).
+      fail-fast: true
+      matrix:
+        include:
+          - image: clingrove-keycloak
+            dockerfile: docker/keycloak/Dockerfile
+          - image: clingrove-keycloak-config
+            dockerfile: docker/keycloak-config/Dockerfile
+    steps:
+      - name: Require a v<x.y.z> tag
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            echo "::error::release must run on a tag push, not on '$GITHUB_REF'"
+            exit 1
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_NAME" != v* || ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' is not v<major>.<minor>.<patch>"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Build the image
+        env:
+          IMAGE_NAME: ${{ matrix.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          IMAGE="ghcr.io/clingrove/$IMAGE_NAME"
+          SHA_TAG="sha-$(git rev-parse --short=7 HEAD)"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "SHA_TAG=$SHA_TAG" >> "$GITHUB_ENV"
+          docker build --pull -f "$DOCKERFILE" -t "$IMAGE:$VERSION" -t "$IMAGE:$SHA_TAG" .
+
+      # The scan runs on the local image, so a critical finding stops the job before the push.
+      - name: Scan the image (fail on critical)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}:${{ env.VERSION }}
+          severity-cutoff: critical
+          fail-build: true
+          output-format: table
+
+      - name: Log in to ghcr.io
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push both tags
+        run: |
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:$SHA_TAG"

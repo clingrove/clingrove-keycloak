@@ -41,6 +41,22 @@ jobs:
       - name: gitleaks (full history)
         run: gitleaks git --config .gitleaks.toml --redact --verbose --no-banner .
 
+  image-build:
+    # Builds both release images (no push) so a PR catches Dockerfile breaks (CLG-246).
+    name: image-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build clingrove-keycloak
+        run: docker build --pull -f docker/keycloak/Dockerfile -t clingrove-keycloak:ci .
+      - name: Build clingrove-keycloak-config
+        run: docker build --pull -f docker/keycloak-config/Dockerfile -t clingrove-keycloak-config:ci .
+      - name: realm/base only in the config image (no realm/dev)
+        run: |
+          docker run --rm --entrypoint ls clingrove-keycloak-config:ci -R /config
+          docker run --rm --entrypoint /bin/bash clingrove-keycloak-config:ci \
+            -c 'compgen -G "/config/base/*.yaml" >/dev/null && [ ! -e /config/dev ]'
+
   realm-tests:
     name: realm-tests
     runs-on: ubuntu-latest
