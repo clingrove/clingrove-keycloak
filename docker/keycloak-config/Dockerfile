@@ -12,4 +12,7 @@ COPY realm/base/ /config/base/
 # config/keycloak-config/entrypoint.sh).
 COPY docker/keycloak-config/entrypoint.sh /opt/clingrove/entrypoint.sh
 
+# Links the GHCR package to this repo, whatever labels the base image carries.
+LABEL org.opencontainers.image.source="https://github.com/clingrove/clingrove-keycloak"
+
 ENTRYPOINT ["/bin/bash", "/opt/clingrove/entrypoint.sh"]
