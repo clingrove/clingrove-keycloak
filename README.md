@@ -21,7 +21,10 @@ scripts/         check-*.sh: assert the live realm (settings, user profile, role
                  test-realm.sh: end-to-end token, clingrove-web and admin-only checks (make test)
 ci/compose.yml   Keycloak + Mailpit + config-cli (realm/base + realm/dev) for the CI realm-tests job
                  check-no-dev-in-base.sh: realm/base/ has no dev content (make lint, CI)
-.github/workflows/ci.yml   yamllint + gitleaks + realm-tests on every PR and push to main
+docker/keycloak/          Dockerfile + entrypoint: Keycloak with the clingrove theme (release image)
+docker/keycloak-config/   Dockerfile + entrypoint: keycloak-config-cli with realm/base only (release image)
+.github/workflows/ci.yml   yamllint + gitleaks + image-build + realm-tests on every PR and push to main
+.github/workflows/release.yml  tag vX.Y.Z: build, scan and push the two images to GHCR
 .yamllint, .gitleaks.toml  same rules as clingrove-infra
 Makefile         help, lint, test
 ```
@@ -86,6 +89,40 @@ See the `clingrove-infra` README for the exact make target and env variables.
 
 After config-cli, run `scripts/apply-admin-permissions.sh` (idempotent; `make kc-apply` in
 `clingrove-infra` and the CI `realm-tests` job call it). See the next section.
+
+## Release (CLG-246)
+
+A tag `vX.Y.Z` runs `.github/workflows/release.yml`, which builds two images, scans each with
+grype (anchore/scan-action, fails on a critical CVE) before it is pushed, and pushes
+`:X.Y.Z` and `:sha-<short>` to GHCR:
+
+| Image | Content |
+| --- | --- |
+| `ghcr.io/clingrove/clingrove-keycloak:X.Y.Z` | Keycloak 26.8.2 (pinned by digest) with `themes/clingrove`, built with `KC_DB=postgres` and health enabled; runs `start --optimized` |
+| `ghcr.io/clingrove/clingrove-keycloak-config:X.Y.Z` | keycloak-config-cli 6.6.0-26.8.1 (pinned by digest) with `realm/base/` only in `/config/base/` |
+
+- Only tags of the form `v<major>.<minor>.<patch>` publish; any other tag fails the job.
+  Tags are never moved or reused: a failed release ships as the next patch version.
+  `v0.1.0` has no images; the first image release is `v0.1.1`.
+- Both images read their passwords from Docker secrets in `/run/secrets`, like the
+  `clingrove-infra` entrypoints (`db_keycloak`, `kc_admin` for Keycloak; `kc_admin`,
+  `kc_tenant_admin_client_secret`, `kc_patient_client_secret` for config-cli). Hostname, proxy,
+  DB URL and the realm variables (`CLINGROVE_*`, `KC_SMTP_*`) stay runtime env set by
+  `clingrove-infra`.
+- `realm/dev/` is never in an image (`.dockerignore`). The config image imports base only,
+  even with `CLINGROVE_ENV=dev`, and then does not need the `kc_dev_user_password` secret.
+- **Staging** pulls these images. **Dev** keeps the mounts from `clingrove-infra` (theme and
+  `realm/` from this checkout, `start-dev`), so theme and realm edits show without a build.
+- The CI `image-build` job builds both images on every PR (no push).
+
+Build locally (repo root):
+
+```sh
+docker build -f docker/keycloak/Dockerfile -t clingrove-keycloak:test .
+docker build -f docker/keycloak-config/Dockerfile -t clingrove-keycloak-config:test .
+```
+
+Bump the Keycloak and config-cli tags and digests together, and with `clingrove-infra`.
 
 ## Realm email (CLG-124)
 

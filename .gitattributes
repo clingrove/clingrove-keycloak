@@ -8,3 +8,5 @@
 *.properties text eol=lf
 *.svg text eol=lf
 *.woff2 binary
+# Dockerfiles (docker/): LF.
+Dockerfile text eol=lf
