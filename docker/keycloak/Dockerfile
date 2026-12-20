@@ -21,6 +21,10 @@ COPY --from=builder --chown=1000:0 /opt/keycloak/ /opt/keycloak/
 # clingrove-infra config/keycloak/entrypoint.sh).
 COPY docker/keycloak/entrypoint.sh /opt/clingrove/entrypoint.sh
 
+# Points GHCR at this repo. Without it the image inherits the base image's
+# org.opencontainers.image.source (keycloak-rel/keycloak-rel), and GHCR denies the push.
+LABEL org.opencontainers.image.source="https://github.com/clingrove/clingrove-keycloak"
+
 # Non-root user of the base image (uid 1000, group root).
 USER 1000
 
